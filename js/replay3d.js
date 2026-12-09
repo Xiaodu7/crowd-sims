@@ -10,6 +10,7 @@ import {
 import { createPerson, seededRandom, SEAT_DEPTH_OFFSET } from './people.js';
 import { loadSoldier, createSoldier } from './soldier.js';
 import { loadMixamo, createMixamoPerson } from './mixamo.js';
+import { loadRocketbox, createRocketboxPerson } from './rocketbox.js';
 
 // ---------- tunable constants ----------
 const MOVING_THRESHOLD = 0.4;   // world units per second; slower = standing still
@@ -189,6 +190,12 @@ function setView(name, bounds = lastBounds) {
 // 'mixamo' (your local Mixamo files, mixamo.js) or 'soldier' (downloaded
 // model, soldier.js). Falls back to people if the files cannot be loaded.
 async function chooseCharacter() {
+    if (characterSelect.value === 'rocketbox') {
+    const ok = await loadRocketbox((text) => { statusText.dataset.note = text; });
+    statusText.dataset.note = ok ? '' : 'Rocketbox files could not be loaded (see the console, F12); showing passers-by.';
+    if (ok) return (id) => createRocketboxPerson(id);
+    characterSelect.value = 'people';
+  }
   if (characterSelect.value === 'mixamo') {
     const ok = await loadMixamo((text) => { statusText.dataset.note = text; });
     statusText.dataset.note = ok ? '' : 'Mixamo files could not be loaded (see the console, F12); showing passers-by.';
@@ -352,7 +359,7 @@ async function loadCatalog() {
     sceneSelect.value = scenes.includes(params.get('scene')) ? params.get('scene') : scenes[0];
     populateLayouts(params.get('layout'));
     populateCounts(Number(params.get('count')));
-    if (['soldier', 'mixamo'].includes(params.get('character'))) characterSelect.value = params.get('character');
+    if (['soldier', 'mixamo', 'rocketbox'].includes(params.get('character'))) characterSelect.value = params.get('character');
     await loadReplay(selectedEntry());
   } catch (error) {
     console.error(error);

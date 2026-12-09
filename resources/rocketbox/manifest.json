@@ -1,0 +1,17 @@
+{
+  "avatars": [
+    {
+      "name": "Female_Adult_01",
+      "file": "avatars/Female_Adult_01.fbx",
+      "sex": "f"
+    }
+  ],
+  "animations": {
+    "f": {
+      "sit": "animations/f_sit_chair_idle_neutral_01.fbx",
+      "standUp": "animations/f_sit_stand_up_chair_01.fbx",
+      "idle": "animations/f_idle_neutral_01.fbx",
+      "walk": "animations/f_walk_neutral_01.fbx"
+    }
+  }
+}

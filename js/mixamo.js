@@ -30,11 +30,11 @@ const BASE = '../resources/characters/';
 // from; its animation is used as that character's seated pose.
 const CHARACTERS = [
   { folder: 'Brian mixamo', model: 'Sitting Idle.fbx' },
-  { folder: 'Jody mixamo', model: 'Sitting Idle.fbx' },
+  { folder: 'Jody mixamo', model: 'Sitting Idle.fbx', walk: 'animations/Female Walk.fbx' },
   { folder: 'Joe mixamo', model: 'Sitting Idle.fbx' },
-  { folder: 'Martha mixamo', model: 'Sitting Idle.fbx' },
+  { folder: 'Martha mixamo', model: 'Sitting Idle.fbx', walk: 'animations/Female Walk.fbx'},
   { folder: 'Remy mixamo', model: 'Sitting Idle.fbx' },
-  { folder: 'suzie mixamo', model: 'Sitting Idle.fbx' },
+  { folder: 'suzie mixamo', model: 'Sitting Idle.fbx' , walk: 'animations/Female Walk.fbx'},
 ];
 
 // Animations shared by every character, taken from one character's files.
@@ -72,6 +72,8 @@ async function loadAll(onProgress) {
     SHARED.folder + '/' + SHARED.idle,
     SHARED.folder + '/' + SHARED.standUp,
     SHARED.folder + '/' + SHARED.walk,
+    // Walk animations some characters use instead of the shared one (each file once).
+    ...new Set(CHARACTERS.filter((c) => c.walk).map((c) => c.walk)),
   ];
   const loaded = new Map();
   for (const [i, file] of files.entries()) {
@@ -106,6 +108,15 @@ async function loadAll(onProgress) {
     const hips = restHips(model);
     // Shorter characters have lower hips: scale the shared hip height to fit.
     const ratio = hips.height / sourceHips.height;
+        // A character can have its own walk (the `walk` field in CHARACTERS).
+    let walkClip = shared.walk;
+    let walkRatio = ratio;
+    if (c.walk) {
+      const walkFile = loaded.get(c.walk);
+      normaliseNames(walkFile);
+      walkClip = walkFile.animations[0];
+      walkRatio = hips.height / restHips(walkFile).height;
+    }
     return {
       model,
       scale: modelScale(model),
@@ -113,7 +124,7 @@ async function loadAll(onProgress) {
         sit: retarget(model.animations[0], 1, hips.up),
         standUp: retarget(shared.standUp, ratio, hips.up),
         idle: retarget(shared.idle, ratio, hips.up),
-        walk: retarget(shared.walk, ratio, hips.up),
+        walk: retarget(walkClip, walkRatio, hips.up),
       },
     };
   });

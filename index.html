@@ -1,38 +1,122 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en">
 <head>
-    <meta http-equiv="content-type" content="text/html; charset=UTF-8">
-    <meta charset="utf-8">
-    <title> Scenarios </title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>crowd-sims</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      background: #2b2d31;
+      color: #e4e6ea;
+      font: 14px system-ui, sans-serif;
+    }
+
+    header {
+      position: fixed;
+      inset: 0 0 auto 0;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.5rem 0.9rem;
+      background: #1f2023;
+      border-bottom: 1px solid #3a3d42;
+      z-index: 2;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    #menu {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.3rem;
+      flex: 1;
+    }
+
+    #menu .group {
+      margin: 0 0.2rem 0 0.8rem;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #8d929a;
+    }
+
+    #menu button {
+      padding: 0.25rem 0.6rem;
+      border: 1px solid #44474d;
+      border-radius: 6px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    #menu button:hover {
+      background: #33363b;
+    }
+
+    #menu button.active {
+      background: #7c6cf0;
+      border-color: #7c6cf0;
+      color: #fff;
+    }
+
+    .side {
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+      white-space: nowrap;
+    }
+
+    select {
+      font: inherit;
+    }
+
+    a {
+      color: #b9b0ff;
+    }
+
+    #scene {
+      position: fixed;
+      inset: var(--bar, 48px) 0 0 0;
+      width: 100%;
+      height: calc(100% - var(--bar, 48px));
+      border: 0;
+    }
+  </style>
+  <script type="module" src="js/lab.js"></script>
 </head>
-
-<body style="margin:100px;background:white;text-align:left;">
-
-<div> Scenarios </div>
-<br><br>
-
-<div> 
-    <a href="pages/replay.html"> Behavioral-Cloning Replays </a>
-    <br><br>
-    <a href="pages/replay3d.html"> Behavioral-Cloning Replays (3D) </a>
-    <br><br>
-    <a href="pages/airplane.html"> Agents Unboarding a Plane </a>
-    <br><br>
-    <a href="pages/museum.html"> Agents at Art Exhibit </a>
-    <br><br>
-    <a href="pages/performer.html"> Agents Watching Performer </a>
-    <br><br>
-    <a href="pages/room.html"> Agents Escaping Room </a>
-    <br><br>
-    <a href="pages/subway.html"> Agents at Subway </a>
-    <br><br>
-    <a href="pages/walkway.html"> Agents on Walkway </a>
-    <br><br>
-    <a href="pages/shibuya.html"> Agents on Shibuya Crossing </a>
-    <br><br>
-    <a href="pages/experiments.html"> Experiments </a>
-    <br><br>
-</div>
-
+<body>
+  <header id="bar">
+    <h1>crowd-sims</h1>
+    <nav id="menu" aria-label="Scenes"></nav>
+    <div class="side">
+      <label>People
+        <select id="people">
+          <option value="rocketbox">Rocketbox characters</option>
+          <option value="people">Passers-by</option>
+          <option value="soldier">Soldier</option>
+          <option value="mixamo">Mixamo (local files)</option>
+          <option value="cylinders">Cylinders (original)</option>
+        </select>
+      </label>
+      <a id="open" target="_blank" rel="noopener">Open alone ↗</a>
+    </div>
+  </header>
+  <iframe id="scene" title="Scene"></iframe>
+  <script>
+    // The menu can wrap onto two lines on narrow windows: keep the frame below it.
+    const bar = document.getElementById('bar');
+    const fit = () => document.documentElement.style.setProperty('--bar', bar.offsetHeight + 'px');
+    new ResizeObserver(fit).observe(bar);
+  </script>
 </body>
 </html>

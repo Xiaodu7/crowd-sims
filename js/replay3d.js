@@ -4,8 +4,9 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { setupRenderer, setupBackground, addStage, addLights, fitSun, showFps } from './theme.js';
 import {
-  buildTracks, samplePosition, sampleVelocity, inferSeats, sceneBounds, toWorld, departureFrame, seatsFromLayout
+  buildTracks, samplePosition, sampleVelocity, inferSeats, sceneBounds, toWorld, departureFrame, seatsFromLayout,
 } from './replay3d-data.js';
 import { createPerson, seededRandom, SEAT_DEPTH_OFFSET } from './people.js';
 import { loadSoldier, createSoldier } from './soldier.js';
@@ -28,6 +29,8 @@ const layoutControl = $('layout-control');
 const layoutSelect = $('layout');
 const countSelect = $('count');
 const characterSelect = $('character');
+// Inside the lab page (index.html) the top bar chooses the people, so hide this one.
+if (window.self !== window.top) characterSelect.closest('label').hidden = true;
 const playButton = $('play');
 const restartButton = $('restart');
 const speedSelect = $('speed');
@@ -36,28 +39,22 @@ const statusText = $('status');
 const params = new URLSearchParams(window.location.search);
 
 // ---------- renderer, scene, camera ----------
+// Colours, floor, lights and the frame-rate label come from theme.js,
+// the same as in every live scene.
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+setupRenderer(renderer);
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xdfe5ec);
+showFps();
 
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.5, 2000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI / 2 - 0.05;
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 1.8);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.bias = -0.0005;
-scene.add(sun, sun.target);
+const sun = addLights(scene);
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -83,7 +80,6 @@ function layoutName(layout) { return layout.split('x').join('–'); }
 
 // ---------- environment ----------
 const wallMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness: 0.6 });
-const floorMaterial = new THREE.MeshStandardMaterial({ color: 0xc3c9d1, roughness: 0.95 });
 const cabinFloorMaterial = new THREE.MeshStandardMaterial({ color: 0x9aa3ae, roughness: 0.95 });
 const carpetMaterial = new THREE.MeshStandardMaterial({ color: 0x41557a, roughness: 1 });
 const seatMaterial = new THREE.MeshStandardMaterial({ color: 0x24324d, roughness: 0.7 });
@@ -108,17 +104,14 @@ function buildEnvironment(bounds) {
   const cz = (bounds.minZ + bounds.maxZ) / 2;
   const span = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ, 20);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(span * 4, span * 4), floorMaterial);
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(cx, 0, cz);
-  ground.receiveShadow = true;
-  environment.add(ground);
+  setupBackground(scene, span * 4);
+  addStage(environment, { cx, cz, size: span * 4 });
 
   if (replay.walls?.length) {
     const cabin = new THREE.Mesh(
       new THREE.PlaneGeometry(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ), cabinFloorMaterial);
     cabin.rotation.x = -Math.PI / 2;
-    cabin.position.set(cx, 0.01, cz);
+    cabin.position.set(cx, 0.02, cz); // above the shared grid
     cabin.receiveShadow = true;
     environment.add(cabin);
   }
@@ -135,9 +128,10 @@ function buildEnvironment(bounds) {
   }
 
   if (replay.scene === 'airplane') {
-    //use the exact layout when the replay records it; older replays without a
-    //layout field fall back to guessing seats from where passengers starts.
-    const { seats, rows, aisles, seatPitch } = (replay.layout && seatsFromLayout(replay.layout)) || inferSeats(replay, tracks);
+    // Use the exact layout when the replay records it; older replays without a
+    // layout field fall back to guessing seats from where passengers start.
+    const { seats, rows, aisles, seatPitch } =
+      (replay.layout && seatsFromLayout(replay.layout)) || inferSeats(replay, tracks);
     // Seats face +z (toward the exit). The seat sits behind the spot where the
     // passenger stands, so a seated person's hips are SEAT_DEPTH_OFFSET back.
     const width = seatPitch * 0.85;
@@ -158,12 +152,7 @@ function buildEnvironment(bounds) {
     }
   }
 
-  // Fit the shadow camera to the scene.
-  const half = span * 0.75;
-  Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: span * 4 });
-  sun.shadow.camera.updateProjectionMatrix();
-  sun.position.set(cx + span * 0.4, span * 1.2, cz + span * 0.3);
-  sun.target.position.set(cx, 0, cz);
+  fitSun(sun, { cx, cz, span }); // shadows cover this replay's area
 
   setView('overview', bounds);
 }
@@ -190,7 +179,7 @@ function setView(name, bounds = lastBounds) {
 // 'mixamo' (your local Mixamo files, mixamo.js) or 'soldier' (downloaded
 // model, soldier.js). Falls back to people if the files cannot be loaded.
 async function chooseCharacter() {
-    if (characterSelect.value === 'rocketbox') {
+  if (characterSelect.value === 'rocketbox') {
     const ok = await loadRocketbox((text) => { statusText.dataset.note = text; });
     statusText.dataset.note = ok ? '' : 'Rocketbox files could not be loaded (see the console, F12); showing passers-by.';
     if (ok) return (id) => createRocketboxPerson(id);

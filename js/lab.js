@@ -1,0 +1,80 @@
+// The lab page (index.html): one menu for every scene, shown in a frame below.
+//
+// Each scene is still its own page in pages/; this file only decides which one
+// the frame shows. The address remembers the choice (index.html#museum), so a
+// link can open a given scene, and the People menu is passed to the scene as
+// ?character=..., which every scene understands.
+
+const GROUPS = [
+  {
+    title: 'Learned policy (behavioral cloning)',
+    scenes: [
+      { id: 'airplane-learned', name: 'Airplane deboarding', page: 'pages/replay3d.html?scene=airplane&layout=3x3&count=24' },
+      { id: 'queue-learned', name: 'Queue', page: 'pages/replay3d.html?scene=queue' },
+    ],
+  },
+  {
+    title: 'Rule-based simulation',
+    scenes: [
+      { id: 'airplane', name: 'Airplane', page: 'pages/airplane.html' },
+      { id: 'museum', name: 'Art exhibit', page: 'pages/museum.html' },
+      { id: 'performer', name: 'Performer', page: 'pages/performer.html' },
+      { id: 'room', name: 'Escape room', page: 'pages/room.html' },
+      { id: 'subway', name: 'Subway', page: 'pages/subway.html' },
+      { id: 'walkway', name: 'Walkway', page: 'pages/walkway.html' },
+      { id: 'shibuya', name: 'Shibuya crossing', page: 'pages/shibuya.html' },
+      { id: 'experiments', name: 'Experiments', page: 'pages/experiments.html' },
+    ],
+  },
+];
+const ALL = GROUPS.flatMap((group) => group.scenes);
+
+const menu = document.getElementById('menu');
+const frame = document.getElementById('scene');
+const people = document.getElementById('people');
+const openLink = document.getElementById('open');
+const buttons = new Map();
+
+// Build the menu: a small heading per group, then one button per scene.
+for (const group of GROUPS) {
+  const heading = document.createElement('span');
+  heading.className = 'group';
+  heading.textContent = group.title;
+  menu.append(heading);
+  for (const scene of group.scenes) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = scene.name;
+    button.addEventListener('click', () => { window.location.hash = scene.id; });
+    menu.append(button);
+    buttons.set(scene.id, button);
+  }
+}
+
+function pageUrl(scene) {
+  const url = new URL(scene.page, window.location.href);
+  url.searchParams.set('character', people.value);
+  return url.href;
+}
+
+function show() {
+  const scene = ALL.find((s) => s.id === window.location.hash.slice(1)) ?? ALL[0];
+  for (const [id, button] of buttons) button.classList.toggle('active', id === scene.id);
+  const url = pageUrl(scene);
+  if (frame.src !== url) frame.src = url;
+  openLink.href = url;
+  document.title = `${scene.name} · crowd-sims`;
+}
+
+// The People choice is kept between visits on this computer when possible.
+try {
+  const saved = localStorage.getItem('crowd-sims-people');
+  if (saved) people.value = saved;
+} catch { /* storage unavailable: use the default */ }
+people.addEventListener('change', () => {
+  try { localStorage.setItem('crowd-sims-people', people.value); } catch { /* ignore */ }
+  show();
+});
+
+window.addEventListener('hashchange', show);
+show();

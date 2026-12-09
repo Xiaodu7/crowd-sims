@@ -59,6 +59,13 @@ function createMenu(initial) {
   status.style.cssText = 'font-size:12px;color:#555;max-width:260px';
   label.append(select);
   panel.append(label, status);
+  // Inside the lab page (index.html) the top bar chooses the people: show only
+  // the loading status here.
+  if (window.self !== window.top) {
+    label.hidden = true;
+    panel.style.background = 'transparent';
+    status.style.color = '#c8ccd2';
+  }
   document.body.append(panel);
   return { select, status };
 }

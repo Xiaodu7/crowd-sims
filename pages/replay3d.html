@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Behavioral-Cloning Replay (3D)</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: system-ui, sans-serif;
+    }
+
+    #panel {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem 1rem;
+      align-items: center;
+      padding: 0.6rem 0.9rem;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.88);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+      color: #222;
+      font-size: 14px;
+    }
+
+    #timeline {
+      flex: 1;
+      min-width: 180px;
+    }
+
+    #status {
+      position: fixed;
+      left: 12px;
+      bottom: 12px;
+      margin: 0;
+      padding: 0.35rem 0.7rem;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.85);
+      color: #333;
+      font-size: 13px;
+    }
+
+    button,
+    select,
+    input {
+      font: inherit;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.178.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.178.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module" src="../js/replay3d.js"></script>
+</head>
+<body>
+  <div id="panel">
+    <label>Scene <select id="scene"></select></label>
+    <label id="layout-control" hidden>Layout <select id="layout"></select></label>
+    <label>Agents <select id="count"></select></label>
+    <label>People
+      <select id="character">
+        <option value="people" selected>Passers-by</option>
+        <option value="mixamo">Mixamo characters (local files)</option>
+        <option value="soldier">Soldier (downloaded model)</option>
+      </select>
+    </label>
+    <button id="play" type="button">Pause</button>
+    <button id="restart" type="button">Restart</button>
+    <label>Speed
+      <select id="speed">
+        <option value="0.5">0.5x</option>
+        <option value="1" selected>1x</option>
+        <option value="2">2x</option>
+        <option value="4">4x</option>
+      </select>
+    </label>
+    <button id="view-overview" type="button">Overview</button>
+    <button id="view-top" type="button">Top view</button>
+    <input id="timeline" type="range" min="0" max="0" value="0" aria-label="Replay frame">
+  </div>
+  <p id="status">Loading replay…</p>
+</body>
+</html>

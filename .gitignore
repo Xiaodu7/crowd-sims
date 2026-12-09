@@ -5,3 +5,5 @@ queue
 .npz
 imitation/airplane/expert_data*.npz
 data/replays/*.incomplete.json
+# Mixamo files: allowed in projects, but the raw files must not be redistributed
+resources/characters/

@@ -1,9 +1,44 @@
 {
   "avatars": [
     {
-      "name": "Female_Adult_01",
-      "file": "avatars/Female_Adult_01.fbx",
+      "name": "Female_Adult_03",
+      "file": "avatars/Female_Adult_03.fbx",
       "sex": "f"
+    },
+    {
+      "name": "Female_Adult_04",
+      "file": "avatars/Female_Adult_04.fbx",
+      "sex": "f"
+    },
+    {
+      "name": "Female_Adult_05",
+      "file": "avatars/Female_Adult_05.fbx",
+      "sex": "f"
+    },
+    {
+      "name": "Female_Adult_09",
+      "file": "avatars/Female_Adult_09.fbx",
+      "sex": "f"
+    },
+    {
+      "name": "Male_Adult_13",
+      "file": "avatars/Male_Adult_13.fbx",
+      "sex": "m"
+    },
+    {
+      "name": "Male_Adult_15",
+      "file": "avatars/Male_Adult_15.fbx",
+      "sex": "m"
+    },
+    {
+      "name": "Male_Adult_16",
+      "file": "avatars/Male_Adult_16.fbx",
+      "sex": "m"
+    },
+    {
+      "name": "Male_Adult_21",
+      "file": "avatars/Male_Adult_21.fbx",
+      "sex": "m"
     }
   ],
   "animations": {
@@ -12,6 +47,12 @@
       "standUp": "animations/f_sit_stand_up_chair_01.fbx",
       "idle": "animations/f_idle_neutral_01.fbx",
       "walk": "animations/f_walk_neutral_01.fbx"
+    },
+    "m": {
+      "sit": "animations/m_sit_chair_idle_neutral_01.fbx",
+      "standUp": "animations/m_sit_stand_up_chair_01.fbx",
+      "idle": "animations/m_idle_neutral_01.fbx",
+      "walk": "animations/m_walk_neutral_01.fbx"
     }
   }
 }

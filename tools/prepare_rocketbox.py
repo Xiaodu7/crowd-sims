@@ -4,24 +4,33 @@ Rocketbox (https://github.com/microsoft/Microsoft-Rocketbox) is MIT licensed,
 so unlike the Mixamo files these can be committed and published on GitHub
 Pages. This script:
 
-  * copies the chosen avatars' FBX files and the animations they need,
+  * picks the avatars: the AVATARS list below, or a random selection with
+    --random (half women, half men; the same --seed gives the same people),
+  * downloads just the files it needs from a sparse clone of the Rocketbox
+    repository (git sparse-checkout add), so the whole multi-GB repository
+    never has to be fetched,
+  * copies the avatars' FBX files and the animations they need,
   * shrinks the 2048 px uncompressed TGA textures to 1024 px
     (JPG for colour / normal / specular maps, PNG for *_opacity_* maps,
     because those keep their transparency in the alpha channel),
   * copies the Rocketbox licence and writes manifest.json, which
     js/rocketbox.js reads to know what to load.
 
+The Rocketbox clone is made once with:
+    git clone --filter=blob:none --no-checkout https://github.com/microsoft/Microsoft-Rocketbox.git
+    cd Microsoft-Rocketbox && git sparse-checkout set --no-cone LICENSE.md && git checkout
+
 Usage, from the project folder:
     pip install pillow
-    python tools/prepare_rocketbox.py /mnt/c/Users/Administrator/Downloads/Microsoft-Rocketbox
-
-To add people, add folders to AVATARS and fetch them into the Rocketbox
-clone first (git sparse-checkout add ...). The script tells you which
-command to run when a file is missing.
+    python tools/prepare_rocketbox.py PATH/TO/Microsoft-Rocketbox
+    python tools/prepare_rocketbox.py PATH/TO/Microsoft-Rocketbox --random 8 --seed 1
 """
 
+import argparse
 import json
+import random
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -30,7 +39,7 @@ try:
 except ImportError:
     sys.exit("Pillow is missing. Run:  pip install pillow")
 
-# Avatars to use, as folders under Assets/Avatars/.
+# Avatars to use when --random is not given, as folders under Assets/Avatars/.
 AVATARS = [
     "Adults/Female_Adult_01",
 ]
@@ -50,13 +59,56 @@ PROJECT = Path(__file__).resolve().parent.parent
 OUTPUT = PROJECT / "resources" / "rocketbox"
 
 
+def sex_of(folder):
+    return "m" if Path(folder).name.lower().startswith("male") else "f"
+
+
+def avatar_files(folder):
+    name = Path(folder).name
+    return [f"Assets/Avatars/{folder}/Export/{name}.fbx", f"Assets/Avatars/{folder}/Textures/*.tga"]
+
+
+def animation_file(sex, state):
+    version, clip = ANIMATIONS[state].format(s=sex).split("/")
+    return f"Assets/Animations/all_animations_max_motextr_{version}/{clip}.max.fbx"
+
+
+def git(source, *args):
+    result = subprocess.run(["git", "-C", str(source), *args], capture_output=True, text=True)
+    if result.returncode != 0:
+        sys.exit(f"git {' '.join(args)} failed:\n{result.stderr}")
+    return result.stdout
+
+
+def fetch(source, patterns):
+    """Download files from the sparse Rocketbox clone (no-op if not a git clone)."""
+    if not (source / ".git").exists():
+        return
+    print(f"Fetching {len(patterns)} file pattern(s) from the Rocketbox clone…")
+    git(source, "sparse-checkout", "add", *patterns)
+
+
+def random_avatars(source, group, count, seed):
+    """Pick `count` avatars from Assets/Avatars/<group>, half women and half men."""
+    listing = git(source, "ls-tree", "-d", "--name-only", "HEAD", f"Assets/Avatars/{group}/")
+    names = sorted(Path(line).name for line in listing.split())
+    women = [n for n in names if sex_of(n) == "f"]
+    men = [n for n in names if sex_of(n) == "m"]
+    rng = random.Random(seed)
+    n_men = min(count // 2, len(men))
+    n_women = min(count - n_men, len(women))
+    picked = sorted(rng.sample(women, n_women)) + sorted(rng.sample(men, n_men))
+    print(f"Randomly picked (seed {seed}): {', '.join(picked)}")
+    return [f"{group}/{name}" for name in picked]
+
+
 def need(path, source):
-    """Stop with a helpful message if a file was not fetched from the clone."""
+    """Stop with a helpful message if a file is still missing."""
     if not path.exists():
         relative = path.relative_to(source).as_posix()
         sys.exit(
             f"Missing {relative}\n"
-            "Fetch it in the Rocketbox clone first:\n"
+            "Check the name, or fetch it in the Rocketbox clone:\n"
             f'  cd {source} && git sparse-checkout add "{relative}"'
         )
     return path
@@ -76,37 +128,51 @@ def convert_texture(tga, output_dir):
 
 
 def main():
-    if len(sys.argv) != 2:
-        sys.exit(__doc__)
-    source = Path(sys.argv[1]).expanduser().resolve()
-    assets = source / "Assets"
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("source", help="folder of the Rocketbox clone")
+    parser.add_argument("--random", type=int, metavar="N", help="pick N random avatars instead of AVATARS")
+    parser.add_argument("--seed", type=int, default=1, help="random seed for --random (default 1)")
+    parser.add_argument("--group", default="Adults", help="folder under Assets/Avatars to pick from (default Adults)")
+    args = parser.parse_args()
 
-    (OUTPUT / "avatars").mkdir(parents=True, exist_ok=True)
-    (OUTPUT / "textures").mkdir(parents=True, exist_ok=True)
-    (OUTPUT / "animations").mkdir(parents=True, exist_ok=True)
+    source = Path(args.source).expanduser().resolve()
+    assets = source / "Assets"
+    avatars = random_avatars(source, args.group, args.random, args.seed) if args.random else AVATARS
+    sexes = sorted({sex_of(folder) for folder in avatars})
+
+    # Download everything this run needs (already present files are skipped by git).
+    patterns = ["LICENSE.md"]
+    for folder in avatars:
+        patterns += avatar_files(folder)
+    for sex in sexes:
+        patterns += [animation_file(sex, state) for state in ANIMATIONS]
+    fetch(source, patterns)
+
+    # Start from empty folders so avatars from an earlier run do not linger.
+    for sub in ("avatars", "textures", "animations"):
+        shutil.rmtree(OUTPUT / sub, ignore_errors=True)
+        (OUTPUT / sub).mkdir(parents=True)
 
     manifest = {"avatars": [], "animations": {}}
-    sexes = set()
-    for folder in AVATARS:
+    for folder in avatars:
         name = Path(folder).name
-        sex = "m" if name.lower().startswith("male") else "f"
-        sexes.add(sex)
+        sex = sex_of(folder)
         fbx = need(assets / "Avatars" / folder / "Export" / f"{name}.fbx", source)
         shutil.copyfile(fbx, OUTPUT / "avatars" / fbx.name)
         textures = sorted((assets / "Avatars" / folder / "Textures").glob("*.tga"))
         if not textures:
             need(assets / "Avatars" / folder / "Textures" / "*.tga", source)
+        size = fbx.stat().st_size
         for tga in textures:
-            target = convert_texture(tga, OUTPUT / "textures")
-            print(f"  {tga.name} -> {target.name} ({target.stat().st_size // 1024} KB)")
+            size += convert_texture(tga, OUTPUT / "textures").stat().st_size
         manifest["avatars"].append({"name": name, "file": f"avatars/{fbx.name}", "sex": sex})
-        print(f"avatar {name} ({'male' if sex == 'm' else 'female'})")
+        print(f"avatar {name} ({'male' if sex == 'm' else 'female'}, {size / 1e6:.1f} MB)")
 
-    for sex in sorted(sexes):
+    for sex in sexes:
         manifest["animations"][sex] = {}
-        for state, pattern in ANIMATIONS.items():
-            version, clip = pattern.format(s=sex).split("/")
-            fbx = need(assets / "Animations" / f"all_animations_max_motextr_{version}" / f"{clip}.max.fbx", source)
+        for state in ANIMATIONS:
+            fbx = need(source / animation_file(sex, state), source)
+            clip = fbx.name.removesuffix(".max.fbx")
             shutil.copyfile(fbx, OUTPUT / "animations" / f"{clip}.fbx")
             manifest["animations"][sex][state] = f"animations/{clip}.fbx"
             print(f"animation {sex} {state}: {clip}")
@@ -124,7 +190,8 @@ def main():
         encoding="utf-8",
     )
     (OUTPUT / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    print(f"Done: {OUTPUT.relative_to(PROJECT)}/manifest.json")
+    total = sum(f.stat().st_size for f in OUTPUT.rglob("*") if f.is_file())
+    print(f"Done: {len(avatars)} avatars, {total / 1e6:.1f} MB in {OUTPUT.relative_to(PROJECT)}/")
 
 
 if __name__ == "__main__":

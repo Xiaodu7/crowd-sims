@@ -105,6 +105,36 @@ export function departureFrame(tracks, a, threshold = 0.3) {
   return tracks.frameCount; // never moved
 }
 
+// seat grid rebuilt from the replay's "layout" field(for example "3x3")
+//This copics the reules in imitation/scenes/airplane.py, so it is exactr even
+//when only some seats are occupied. Returns null for an unknown layout.
+export const CABIN_ROWS = 17; //airplane.py: CabinLayout.rows default
+
+export function seatsFromLayout(layout, rowCount = CABIN_ROWS){
+  const blocks = String(layout).split('x').map(Number); //"3x3" -> [3,3]
+  if (blocks.some(Number.isNaN)) return null;
+  let columns, aisles;
+  if (blocks.length === 2){
+    //single aisle at x =0, seats every 4 units on each side (seat_columns).
+    const [left, right] = blocks;
+    columns = [];
+    for (let i = left; i >=1; i--) columns.push(-4 * i);
+    for (let i = 1; i <= right; i++) columns.push(4 * i);
+    aisles = [0];
+  } else if (blocks.length === 3) {
+  // Two aisles; airplane.py only supports 3x4x3 and lists the seats directly.
+    columns = [-22, -18, -14, -6, -2, 2, 6, 14, 18, 22];
+    aisles = [-10, 10];
+  } else {
+    return null;
+  }
+  const rows = [];
+  for (let i = 0; i < rowCount; i++) rows.push(-47 + 5 * i);  // geometry_rows
+  const seats = [];
+  for (const x of columns) for (const z of rows) seats.push([x, z]);
+  return { seats, columns, rows, aisles, seatPitch: 4 };
+}
+
 // Seat grid for the airplane: every passenger starts in a seat, so the seat
 // columns and rows are the distinct starting x and z values. Taking every
 // column x row combination also restores seats left empty at partial occupancy.

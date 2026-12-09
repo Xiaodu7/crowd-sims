@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
-  buildTracks, samplePosition, sampleVelocity, inferSeats, sceneBounds, toWorld, departureFrame,
+  buildTracks, samplePosition, sampleVelocity, inferSeats, sceneBounds, toWorld, departureFrame, seatsFromLayout
 } from './replay3d-data.js';
 import { createPerson, seededRandom, SEAT_DEPTH_OFFSET } from './people.js';
 import { loadSoldier, createSoldier } from './soldier.js';
@@ -134,7 +134,9 @@ function buildEnvironment(bounds) {
   }
 
   if (replay.scene === 'airplane') {
-    const { seats, rows, aisles, seatPitch } = inferSeats(replay, tracks);
+    //use the exact layout when the replay records it; older replays without a
+    //layout field fall back to guessing seats from where passengers starts.
+    const { seats, rows, aisles, seatPitch } = (replay.layout && seatsFromLayout(replay.layout)) || inferSeats(replay, tracks);
     // Seats face +z (toward the exit). The seat sits behind the spot where the
     // passenger stands, so a seated person's hips are SEAT_DEPTH_OFFSET back.
     const width = seatPitch * 0.85;

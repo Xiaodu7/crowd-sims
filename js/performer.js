@@ -3,6 +3,7 @@ import { Agent } from './agent.js';
 import { updateAgents } from './physics.js'
 import * as UTILS from './utils.js'
 import * as THREE from 'three';
+import { enableCharacters } from './crowd-visuals.js';
 
 let agents = [];
 let timestep = 0.005;
@@ -50,6 +51,7 @@ const agentGeometry = new THREE.CylinderGeometry(CONFIG.RADIUS, 1, 4, 16);
 
 const { renderer, scene, camera, world } = createScene("OIP.jpg");
 init();
+enableCharacters(scene, agents);
 render();
 
 function pauseButtonLogic() {

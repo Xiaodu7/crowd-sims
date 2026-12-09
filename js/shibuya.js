@@ -3,6 +3,7 @@ import { Agent } from './agent.js';
 import { updateAgents } from './physics.js'
 import * as UTILS from './utils.js'
 import * as THREE from 'three';
+import { enableCharacters } from './crowd-visuals.js';
 
 let agents = [];
 let gatherPoints = [];
@@ -33,6 +34,7 @@ const agentMat = new THREE.MeshLambertMaterial({ color: 0x00ff00 });
 const { renderer, scene, camera, world } = createScene("shibuya1.png");
 
 init();
+enableCharacters(scene, agents);
 
 function pauseButtonLogic() {
     world.pause = !world.pause;

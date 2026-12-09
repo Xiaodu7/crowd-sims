@@ -4,6 +4,7 @@ import { Wall } from './wall.js';
 import { updateAgents } from './physics.js'
 import * as UTILS from './utils.js'
 import * as THREE from 'three';
+import { enableCharacters } from './crowd-visuals.js';
 
 let agents = [];
 let walls = [];
@@ -32,6 +33,7 @@ const agentMat = new THREE.MeshLambertMaterial({
 
 const { renderer, scene, camera, world } = createScene("OIP.jpg");
 init();
+enableCharacters(scene, agents);
 
 function pauseButtonLogic() {
     console.log("pause");

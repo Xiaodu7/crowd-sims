@@ -45,7 +45,7 @@ export function addStage(parent, { cx = 0, cz = 0, size = 200 } = {}) {
 
   const lines = Math.round(size / 5);
   const grid = new THREE.GridHelper(lines * 5, lines, COLORS.gridMajor, COLORS.gridMinor);
-  grid.position.set(cx, 0.01, cz); // just above the floor, so it is not hidden by it
+  grid.position.set(cx, 0.03, cz); // just above the floor, so it is not hidden by it
   grid.material.transparent = true;
   grid.material.opacity = 0.5;
 

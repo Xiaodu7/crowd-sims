@@ -49,7 +49,7 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 showFps();
 
-const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.5, 2000);
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 2000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI / 2 - 0.05;
@@ -111,7 +111,7 @@ function buildEnvironment(bounds) {
     const cabin = new THREE.Mesh(
       new THREE.PlaneGeometry(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ), cabinFloorMaterial);
     cabin.rotation.x = -Math.PI / 2;
-    cabin.position.set(cx, 0.02, cz); // above the shared grid
+    cabin.position.set(cx, 0.05, cz); // above the shared grid
     cabin.receiveShadow = true;
     environment.add(cabin);
   }
@@ -146,7 +146,7 @@ function buildEnvironment(bounds) {
     for (const x of aisles) {
       const carpet = new THREE.Mesh(new THREE.PlaneGeometry(3.2, aisleEnd - aisleStart), carpetMaterial);
       carpet.rotation.x = -Math.PI / 2;
-      carpet.position.set(x, 0.02, (aisleStart + aisleEnd) / 2);
+      carpet.position.set(x, 0.1, (aisleStart + aisleEnd) / 2);
       carpet.receiveShadow = true;
       environment.add(carpet);
     }

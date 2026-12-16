@@ -60,13 +60,13 @@ seat_cols = [12, 8, 4, -12, -8, -4]
 
 for i, z in enumerate(geometry_rows):
     row = []
-    for j in seat_cols:
+    for col, j in enumerate(seat_cols):
         start_pos = to_pygame((j, 0, z))
         maxSpeed = CONFIG["MAXSPEED"] + random.uniform(-2, 2)
         k = CONFIG["K"] + random.uniform(-1.5, 1.5)
         horizon = CONFIG["HORIZON"] + random.uniform(-5, 5)
         agent = Agent(
-            i * len(seat_cols) + j,
+            i * len(seat_cols) + col,
             start_pos,
             CONFIG["RADIUS"],
             maxSpeed,
@@ -85,6 +85,8 @@ for i, z in enumerate(geometry_rows):
     aisle.append(None)
 
 rowNum = len(aisle) - 1
+
+print("agents:", len(agents), "unique ids:", len(set(a.id for a in agents)))
 
 def shuffle(rowNum, left):
     row = leftRows[rowNum] if left else rightRows[rowNum]

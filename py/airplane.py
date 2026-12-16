@@ -48,6 +48,8 @@ CLEAR_BEHIND_M = 1.0             # free aisle needed behind the row
 CLEAR_AHEAD_M = 0.6              # free aisle needed ahead of the row
 MIN_GAP_M = 0.45                 # smallest center-to-center distance
 FOLLOW_RANGE_M = 2.0             # farther than this, walk at own speed
+POLITE_CHANCE = 0.8              # share of people who let a row ahead go first
+BRAKE_S = 0.5                    # same as head_relax_s in following.py
 
 # Agent states
 SEATED = "SEATED"
@@ -200,6 +202,7 @@ class AirplaneScene:
             agent.sway_speed = random.uniform(1.0, 2.0)
             agent.sway_size = 1.0
             agent.in_aisle = False
+            agent.polite = random.random() < POLITE_CHANCE
 
     def step_following(self):
         for _ in range(SUBSTEPS):
@@ -266,15 +269,40 @@ class AirplaneScene:
                     goal = AISLE_X + side * AISLE_SEAT_PX
                     row[-1].position.x = move_toward(row[-1].position.x, goal, step)
 
+    def waiting_spots(self):
+        """The y of every row whose next person is ready to step out."""
+        spots = []
+        for rowNum, order in enumerate(self.orders):
+            if not order:
+                continue
+            row = self.leftRows[rowNum] if order[-1] else self.rightRows[rowNum]
+            agent = row[-1]
+            if self.time >= agent.ready_time and self.at_aisle_seat(agent):
+                spots.append(agent.position.y)
+        return spots
+
+    def gives_way(self, agent, spots):
+        """Polite people stop just behind a waiting row (our rule, not the paper's)."""
+        if not agent.polite:
+            return False
+        stop_y = agent.position.y + agent.velocity.y * BRAKE_S
+        for y in spots:
+            gap = (y - stop_y) / PX_PER_M
+            if CLEAR_BEHIND_M < gap < CLEAR_BEHIND_M + 0.3:
+                return True
+        return False
+
     def move_aisle(self):
         agents = self.get_lane()
         if not agents:
             return
 
+        spots = self.waiting_spots()
         lane = []
         for agent in agents:
-            # Stand still while stepping into the aisle or taking luggage.
-            hold = not agent.in_aisle or agent.luggage > 0
+            # Stand still while stepping in, taking luggage, or giving way.
+            hold = (not agent.in_aisle or agent.luggage > 0
+                    or self.gives_way(agent, spots))
             lane.append({
                 "id": agent.id,
                 "s": agent.position.y,

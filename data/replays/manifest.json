@@ -58,6 +58,12 @@
       "layout": "3x4x3"
     },
     {
+      "scene": "airplane-following",
+      "count": 102,
+      "file": "airplane-following-102.json",
+      "frames": 3672
+    },
+    {
       "scene": "queue",
       "count": 3,
       "file": "queue-3.json",

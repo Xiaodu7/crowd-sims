@@ -127,7 +127,7 @@ function buildEnvironment(bounds) {
     environment.add(wall);
   }
 
-  if (replay.scene === 'airplane') {
+  if (replay.scene.startsWith('airplane')) {
     // Use the exact layout when the replay records it; older replays without a
     // layout field fall back to guessing seats from where passengers start.
     const { seats, rows, aisles, seatPitch } =
@@ -207,7 +207,7 @@ async function buildPeople() {
   people = [];
 
   // Only airplane passengers start seated; other scenes start standing.
-  const seated = replay.scene === 'airplane';
+  const seated = replay.scene.startsWith('airplane');
   const secondsPerFrame = (replay.frame_stride ?? 1) * SIM_TIMESTEP;
   const standFrames = STAND_UP_SECONDS / secondsPerFrame;
   const rng = seededRandom(1234);
@@ -256,8 +256,15 @@ function updatePeople(dt) {
     if (sit === 0 && framePosition >= 0) {
       const [vx, vz] = sampleVelocity(tracks, a, framePosition, 2);
       speed = playing ? Math.hypot(vx, vz) * framesPerSecond : 0; // world units per real second
-      if (Math.hypot(vx, vz) > 0.02) {
-        const target = Math.atan2(vx, vz);
+      const moving = Math.hypot(vx, vz) > 0.02;
+      const standingInCabin = !moving && replay.scene === 'airplane-following';
+      if (moving || standingInCabin) {
+        let target = Math.atan2(vx, vz);          // face where they walk
+        if (standingInCabin) {
+          const inAisle = Math.abs(position[0]) < 1.5;
+          // In the aisle: face the exit. Between the seats: face the aisle.
+          target = inAisle ? 0 : Math.atan2(-position[0], 0);
+        }
         const diff = Math.atan2(Math.sin(target - p.heading), Math.cos(target - p.heading));
         p.heading += diff * Math.min(1, TURN_RATE * dt);
       }

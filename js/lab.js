@@ -10,6 +10,7 @@ const GROUPS = [
     title: 'Learned policy (behavioral cloning)',
     scenes: [
       { id: 'airplane-learned', name: 'Airplane deboarding', page: 'pages/replay3d.html?scene=airplane&layout=3x3&count=24' },
+      { id: 'airplane-following', name: 'Airplane (following model)', page: 'pages/replay3d.html?scene=airplane-following&count=102' },
       { id: 'queue-learned', name: 'Queue', page: 'pages/replay3d.html?scene=queue' },
     ],
   },

@@ -44,8 +44,10 @@ EXIT_SPEED_M = 1.3               # speed after leaving the cabin
 STAND_UP_S = (0.0, 6.0)          # delay before a person is ready
 LUGGAGE_CHANCE = 0.7
 LUGGAGE_S = (1.0, 6.0)           # time spent taking luggage
-CLEAR_BEHIND_M = 1.0             # free aisle needed behind the row
-CLEAR_AHEAD_M = 0.6              # free aisle needed ahead of the row
+CLEAR_BEHIND_M = 0.7             # free aisle needed behind the row
+CLEAR_AHEAD_M = 0.5              # free aisle needed ahead of the row
+CLOSE_GAP_M = 0.6                # walk up to this distance in the queue
+CLOSE_UP_S = 1.5                 # larger = close the gap more slowly
 MIN_GAP_M = 0.45                 # smallest center-to-center distance
 FOLLOW_RANGE_M = 2.0             # farther than this, walk at own speed
 POLITE_CHANCE = 0.8              # share of people who let a row ahead go first
@@ -255,9 +257,14 @@ class AirplaneScene:
 
     def aisle_is_clear(self, y, lane):
         for other in lane:
-            ahead = (other.position.y - y) / PX_PER_M   # > 0: closer to exit
-            if -CLEAR_BEHIND_M < ahead < CLEAR_AHEAD_M:
-                return False
+            other_y = other.position.y
+            if other_y >= y:                  # ahead of the row
+                if other_y - y < CLEAR_AHEAD_M * PX_PER_M:
+                    return False
+            else:                             # behind: where could they stop?
+                stop_y = other_y + other.velocity.y * BRAKE_S
+                if y - stop_y < CLEAR_BEHIND_M * PX_PER_M:
+                    return False
         return True
 
     def move_seated(self):
@@ -318,11 +325,17 @@ class AirplaneScene:
             v = speeds[agent.id]
             y = agent.position.y
 
-            # The paper's model only matches the leader's speed. If the leader
-            # is far away, walk at the preferred speed instead.
-            if (leader_y is not None and not info["hold"]
-                    and leader_y - y > FOLLOW_RANGE_M * PX_PER_M):
-                v = info["v"] + (agent.v_pref - info["v"]) / 0.5 * self.dt
+                        # The paper's model only matches the leader's speed, not the
+            # distance. Our extra rules: walk freely when the leader is far,
+            # and close up when there is still a gap.
+            if leader_y is not None and not info["hold"]:
+                gap = (leader_y - y) / PX_PER_M
+                if gap > FOLLOW_RANGE_M:
+                    v = info["v"] + (agent.v_pref - info["v"]) / 0.5 * self.dt
+                elif gap > CLOSE_GAP_M:
+                    closing = (gap - CLOSE_GAP_M) / CLOSE_UP_S * PX_PER_M
+                    closing = min(closing, agent.v_pref)
+                    v = max(v, min(closing, info["v"] + PX_PER_M * self.dt))
 
             new_y = y + v * self.dt
             if leader_y is not None:                  # no overlap

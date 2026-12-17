@@ -80,6 +80,12 @@
       "count": 10,
       "file": "queue-10.json",
       "frames": 922
+    },
+    {
+      "scene": "queue-following",
+      "count": 15,
+      "file": "queue-following-15.json",
+      "frames": 1784
     }
   ]
 }

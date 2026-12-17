@@ -258,8 +258,10 @@ function updatePeople(dt) {
       speed = playing ? Math.hypot(vx, vz) * framesPerSecond : 0; // world units per real second
       const moving = Math.hypot(vx, vz) > 0.02;
       const standingInCabin = !moving && replay.scene === 'airplane-following';
-      if (moving || standingInCabin) {
+      const standingInQueue = !moving && replay.scene === 'queue-following';
+      if (moving || standingInCabin || standingInQueue) {
         let target = Math.atan2(vx, vz);          // face where they walk
+        if (standingInQueue) target = Math.PI / 2; // face the counter (+x)
         if (standingInCabin) {
           const inAisle = Math.abs(position[0]) < 1.5;
           // In the aisle: face the exit. Between the seats: face the aisle.

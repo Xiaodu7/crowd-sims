@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { setupRenderer, setupBackground, addStage, addLights, fitSun, showFps } from './theme.js';
 import {
-  buildTracks, samplePosition, sampleVelocity, inferSeats, sceneBounds, toWorld, departureFrame, seatsFromLayout,
+  buildTracks, samplePosition, sampleVelocity, inferSeats, sceneBounds, toWorld, PX_PER_UNIT, departureFrame, seatsFromLayout,
 } from './replay3d-data.js';
 import { createPerson, seededRandom, SEAT_DEPTH_OFFSET } from './people.js';
 import { loadSoldier, createSoldier } from './soldier.js';
@@ -63,6 +63,7 @@ window.addEventListener('resize', () => {
 });
 
 // Everything that belongs to one loaded replay lives in this group.
+let train = null;       // { group, panels } when the replay has a moving train
 let environment = new THREE.Group();
 scene.add(environment);
 
@@ -83,6 +84,7 @@ const wallMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness
 const cabinFloorMaterial = new THREE.MeshStandardMaterial({ color: 0x9aa3ae, roughness: 0.95 });
 const carpetMaterial = new THREE.MeshStandardMaterial({ color: 0x41557a, roughness: 1 });
 const seatMaterial = new THREE.MeshStandardMaterial({ color: 0x24324d, roughness: 0.7 });
+const doorMaterial = new THREE.MeshStandardMaterial({ color: 0xc8553d, roughness: 0.5 });
 const seatFrameMaterial = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.5, metalness: 0.4 });
 
 function addInstanced(geometry, material, transforms) {
@@ -94,11 +96,55 @@ function addInstanced(geometry, material, transforms) {
   environment.add(mesh);
 }
 
+// Floor and sliding doors of a moving train. Returns the door panels.
+function buildTrainParts(group) {
+  const box = new THREE.Box2();
+  for (const [x, y, w, h] of replay.walls) {
+    box.expandByPoint(new THREE.Vector2(...toWorld(replay, x, y)));
+    box.expandByPoint(new THREE.Vector2(...toWorld(replay, x + w, y + h)));
+  }
+  const size = box.getSize(new THREE.Vector2());
+  const center = box.getCenter(new THREE.Vector2());
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(size.x, size.y), carpetMaterial);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(center.x, 0.1, center.y);
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  return replay.train.doors.map(([x, y, w, h], i) => {
+    const [x0, z0] = toWorld(replay, x, y);
+    const [x1, z1] = toWorld(replay, x + w, y + h);
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(x1 - x0, WALL_HEIGHT * 0.95, z1 - z0), doorMaterial);
+    panel.position.set((x0 + x1) / 2, WALL_HEIGHT * 0.475, (z0 + z1) / 2);
+    panel.castShadow = true;
+    group.add(panel);
+    // Panels come in pairs; the first slides one way, the second the other.
+    return { panel, closedZ: panel.position.z, slide: (z1 - z0) * (i % 2 === 0 ? -1 : 1) };
+  });
+}
+
+// Value of a per-frame list at a fractional frame.
+function sampleList(list, frame) {
+  const f = Math.max(0, Math.min(frame, list.length - 1));
+  const i = Math.floor(f);
+  const next = list[Math.min(i + 1, list.length - 1)];
+  return list[i] + (next - list[i]) * (f - i);
+}
+
+function updateTrain() {
+  if (!train) return;
+  train.group.position.z = sampleList(replay.train.offsets, framePosition) / PX_PER_UNIT;
+  const open = sampleList(replay.train.openings, framePosition);
+  for (const { panel, closedZ, slide } of train.panels) panel.position.z = closedZ + open * slide;
+}
+
 function buildEnvironment(bounds) {
   scene.remove(environment);
   environment.traverse((child) => { if (child.geometry) child.geometry.dispose(); });
   environment = new THREE.Group();
   scene.add(environment);
+  train = null;
 
   const cx = (bounds.minX + bounds.maxX) / 2;
   const cz = (bounds.minZ + bounds.maxZ) / 2;
@@ -116,6 +162,14 @@ function buildEnvironment(bounds) {
     environment.add(cabin);
   }
 
+  // With a moving train, the walls belong to the train and slide with it.
+  let wallParent = environment;
+  if (replay.train) {
+    wallParent = new THREE.Group();
+    environment.add(wallParent);
+    train = { group: wallParent, panels: buildTrainParts(wallParent) };
+  }
+
   for (const [x, y, w, h] of replay.walls ?? []) {
     const [x0, z0] = toWorld(replay, x, y);
     const [x1, z1] = toWorld(replay, x + w, y + h);
@@ -124,7 +178,7 @@ function buildEnvironment(bounds) {
     wall.position.set((x0 + x1) / 2, WALL_HEIGHT / 2, (z0 + z1) / 2);
     wall.castShadow = true;
     wall.receiveShadow = true;
-    environment.add(wall);
+    wallParent.add(wall);
   }
 
   if (replay.scene.startsWith('airplane')) {
@@ -254,14 +308,27 @@ function updatePeople(dt) {
 
     let speed = 0;
     if (sit === 0 && framePosition >= 0) {
-      const [vx, vz] = sampleVelocity(tracks, a, framePosition, 2);
+      let [vx, vz] = sampleVelocity(tracks, a, framePosition, 2);
+      const inTrain = replay.train && position[0] > 35;
+      if (inTrain) { // riding is not walking: subtract the train's own motion
+        const { offsets } = replay.train;
+        const f = Math.max(0, Math.min(Math.floor(framePosition), offsets.length - 3));
+        vz -= (offsets[f + 2] - offsets[f]) / 2 / PX_PER_UNIT;
+      }
       speed = playing ? Math.hypot(vx, vz) * framesPerSecond : 0; // world units per real second
-      const moving = Math.hypot(vx, vz) > 0.02;
+      // In the subway crowd, ignore small pushes so people do not spin around.
+      const moving = Math.hypot(vx, vz) > (replay.train ? 0.08 : 0.02);
+      const standingInSubway = !moving && replay.train;
       const standingInCabin = !moving && replay.scene === 'airplane-following';
       const standingInQueue = !moving && replay.scene === 'queue-following';
-      if (moving || standingInCabin || standingInQueue) {
+      if (moving || standingInCabin || standingInQueue || standingInSubway) {
         let target = Math.atan2(vx, vz);          // face where they walk
         if (standingInQueue) target = Math.PI / 2; // face the counter (+x)
+        if (standingInSubway) {
+          // Platform: roughly face the train. In the train: roughly face the doors.
+          const turn = ((tracks.ids[a] * 0.618) % 1 - 0.5) * 1.2;
+          target = (inTrain ? -Math.PI / 2 : Math.PI / 2) + turn;
+        }
         if (standingInCabin) {
           const inAisle = Math.abs(position[0]) < 1.5;
           // In the aisle: face the exit. Between the seats: face the aisle.
@@ -334,7 +401,14 @@ async function loadReplay(entry) {
     replay = { fps: 12, width: 600, height: 600, ...loaded };
     tracks = buildTracks(replay);
     timeline.max = tracks.frameCount - 1;
-    buildEnvironment(sceneBounds(replay, tracks));
+    let bounds = sceneBounds(replay, tracks);
+    if (replay.view) { // the replay says which area matters
+      const [x, y, w, h] = replay.view;
+      const [minX, minZ] = toWorld(replay, x, y);
+      const [maxX, maxZ] = toWorld(replay, x + w, y + h);
+      bounds = { minX, maxX, minZ, maxZ };
+    }
+    buildEnvironment(bounds);
     await buildPeople();
     if (loadId !== activeLoad) return;
     framePosition = -preRoll;
@@ -398,6 +472,7 @@ function animate() {
       }
       timeline.value = Math.floor(framePosition);
     }
+    updateTrain();
     updatePeople(dt);
     const frame = Math.max(0, Math.floor(framePosition));
     const remaining = replay.frames[frame]?.length ?? 0;

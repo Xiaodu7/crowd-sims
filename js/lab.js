@@ -26,6 +26,7 @@ const GROUPS = [
       { id: 'experiments', name: 'Experiments', page: 'pages/experiments.html' },
       { id: 'airplane-following', name: 'Airplane (following model)', page: 'pages/replay3d.html?scene=airplane-following&count=102' },
       { id: 'queue-following', name: 'Queue (following model)', page: 'pages/replay3d.html?scene=queue-following&count=15' },
+      { id: 'subway-following', name: 'Subway (off first, then on)', page: 'pages/replay3d.html?scene=subway-following&count=88' },
     ],
   },
 ];

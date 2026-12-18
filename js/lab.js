@@ -24,9 +24,14 @@ const GROUPS = [
       { id: 'walkway', name: 'Walkway', page: 'pages/walkway.html' },
       { id: 'shibuya', name: 'Shibuya crossing', page: 'pages/shibuya.html' },
       { id: 'experiments', name: 'Experiments', page: 'pages/experiments.html' },
-      { id: 'airplane-following', name: 'Airplane (following model)', page: 'pages/replay3d.html?scene=airplane-following&count=102' },
-      { id: 'queue-following', name: 'Queue (following model)', page: 'pages/replay3d.html?scene=queue-following&count=15' },
-      { id: 'subway-following', name: 'Subway (off first, then on)', page: 'pages/replay3d.html?scene=subway-following&count=88' },
+    ],
+  },
+    {
+    title: 'Improved rules (following model)',
+    scenes: [
+      { id: 'airplane-following', name: 'Airplane', page: 'pages/replay3d.html?scene=airplane-following&count=102' },
+      { id: 'queue-following', name: 'Queue', page: 'pages/replay3d.html?scene=queue-following&count=15' },
+      { id: 'subway-following', name: 'Subway', page: 'pages/replay3d.html?scene=subway-following&count=88' },
     ],
   },
 ];

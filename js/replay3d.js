@@ -64,6 +64,7 @@ window.addEventListener('resize', () => {
 
 // Everything that belongs to one loaded replay lives in this group.
 let train = null;       // { group, panels } when the replay has a moving train
+let belts = [];         // moving belts, when the replay has them
 let environment = new THREE.Group();
 scene.add(environment);
 
@@ -139,12 +140,44 @@ function updateTrain() {
   for (const { panel, closedZ, slide } of train.panels) panel.position.z = closedZ + open * slide;
 }
 
+// Moving belts: a dark strip with thin lines that travel in +x.
+const beltMaterial = new THREE.MeshStandardMaterial({ color: 0x3b3f46, roughness: 0.9 });
+const beltLineMaterial = new THREE.MeshStandardMaterial({ color: 0x8b929c, roughness: 0.9 });
+const BELT_LINE_GAP = 2;        // world units between two lines
+
+function buildBelts() {
+  return replay.belts.rects.map(([x, y, w, h]) => {
+    const [x0, z0] = toWorld(replay, x, y);
+    const [x1, z1] = toWorld(replay, x + w, y + h);
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), beltMaterial);
+    strip.rotation.x = -Math.PI / 2;
+    strip.position.set((x0 + x1) / 2, 0.1, (z0 + z1) / 2);
+    strip.receiveShadow = true;
+    environment.add(strip);
+    const count = Math.floor((x1 - x0) / BELT_LINE_GAP);
+    const lines = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.12, 0.02, z1 - z0), beltLineMaterial, count);
+    for (let i = 0; i < count; i++) {
+      lines.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x0 + i * BELT_LINE_GAP, 0.12, (z0 + z1) / 2));
+    }
+    environment.add(lines);
+    return { lines, x0, x1, z0, z1 };
+  });
+}
+
+function updateBelts() {
+  if (!belts.length) return;
+  const moved = Math.max(0, framePosition) * replay.belts.speed / PX_PER_UNIT;
+  for (const { lines } of belts) lines.position.x = moved % BELT_LINE_GAP;
+}
+
 function buildEnvironment(bounds) {
   scene.remove(environment);
   environment.traverse((child) => { if (child.geometry) child.geometry.dispose(); });
   environment = new THREE.Group();
   scene.add(environment);
   train = null;
+  belts = replay.belts ? buildBelts() : [];
 
   const cx = (bounds.minX + bounds.maxX) / 2;
   const cz = (bounds.minZ + bounds.maxZ) / 2;
@@ -170,12 +203,13 @@ function buildEnvironment(bounds) {
     train = { group: wallParent, panels: buildTrainParts(wallParent) };
   }
 
+  const wallHeight = replay.wall_height ?? WALL_HEIGHT;
   for (const [x, y, w, h] of replay.walls ?? []) {
     const [x0, z0] = toWorld(replay, x, y);
     const [x1, z1] = toWorld(replay, x + w, y + h);
     const wall = new THREE.Mesh(
-      new THREE.BoxGeometry(Math.max(x1 - x0, 0.4), WALL_HEIGHT, Math.max(z1 - z0, 0.4)), wallMaterial);
-    wall.position.set((x0 + x1) / 2, WALL_HEIGHT / 2, (z0 + z1) / 2);
+      new THREE.BoxGeometry(Math.max(x1 - x0, 0.4), wallHeight, Math.max(z1 - z0, 0.4)), wallMaterial);
+    wall.position.set((x0 + x1) / 2, wallHeight / 2, (z0 + z1) / 2);
     wall.castShadow = true;
     wall.receiveShadow = true;
     wallParent.add(wall);
@@ -315,14 +349,19 @@ function updatePeople(dt) {
         const f = Math.max(0, Math.min(Math.floor(framePosition), offsets.length - 3));
         vz -= (offsets[f + 2] - offsets[f]) / 2 / PX_PER_UNIT;
       }
+      const onBelt = belts.some((b) => position[0] > b.x0 && position[0] < b.x1 &&
+        position[1] > b.z0 && position[1] < b.z1);
+      if (onBelt) vx -= replay.belts.speed / PX_PER_UNIT; // carried, not walking
       speed = playing ? Math.hypot(vx, vz) * framesPerSecond : 0; // world units per real second
       // In the subway crowd, ignore small pushes so people do not spin around.
-      const moving = Math.hypot(vx, vz) > (replay.train ? 0.08 : 0.02);
+      const moving = Math.hypot(vx, vz) > (replay.train || replay.belts ? 0.08 : 0.02);
       const standingInSubway = !moving && replay.train;
       const standingInCabin = !moving && replay.scene === 'airplane-following';
       const standingInQueue = !moving && replay.scene === 'queue-following';
-      if (moving || standingInCabin || standingInQueue || standingInSubway) {
+      const standingOnBelt = !moving && onBelt;
+      if (moving || standingOnBelt || standingInCabin || standingInQueue || standingInSubway) {
         let target = Math.atan2(vx, vz);          // face where they walk
+        if (standingOnBelt) target = Math.PI / 2;  // face the end of the belt (+x)
         if (standingInQueue) target = Math.PI / 2; // face the counter (+x)
         if (standingInSubway) {
           // Platform: roughly face the train. In the train: roughly face the doors.
@@ -473,6 +512,7 @@ function animate() {
       timeline.value = Math.floor(framePosition);
     }
     updateTrain();
+    updateBelts();
     updatePeople(dt);
     const frame = Math.max(0, Math.floor(framePosition));
     const remaining = replay.frames[frame]?.length ?? 0;

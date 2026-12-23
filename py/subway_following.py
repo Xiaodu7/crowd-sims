@@ -340,6 +340,12 @@ class SubwayScene:
                     p.x -= 0.3 * STEP_ASIDE_SPEED * self.dt
                     break
 
+    def give_way(self, a, b):
+        """How much each of two touching people moves. The person who stands
+        still gives way more than the walker."""
+        share = {WAITING: 0.75, ARRIVED: 0.6}
+        return share.get(a.state, 0.3), share.get(b.state, 0.3)
+
     def keep_apart(self):
         """Push overlapping people apart and keep everyone out of the walls."""
         here = sorted(self.visible(), key=lambda p: p.x)
@@ -351,9 +357,7 @@ class SubwayScene:
                 dist = math.hypot(dx, dy)
                 if dist >= BODY_GAP or dist < 1e-9:
                     continue
-                # The person who stands still gives way more than the walker.
-                share = {WAITING: 0.75, ARRIVED: 0.6}
-                wa, wb = share.get(a.state, 0.3), share.get(b.state, 0.3)
+                wa, wb = self.give_way(a, b)
                 push = (BODY_GAP - dist) * 0.35 / (wa + wb)
                 ux, uy = dx / dist, dy / dist
                 # A small sideways part lets two people walk around each other.

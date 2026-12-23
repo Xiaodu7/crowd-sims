@@ -88,10 +88,22 @@
       "frames": 1784
     },
     {
+      "scene": "subway-crowd",
+      "count": 88,
+      "file": "subway-crowd-88.json",
+      "frames": 647
+    },
+    {
       "scene": "subway-following",
       "count": 88,
       "file": "subway-following-88.json",
       "frames": 676
+    },
+    {
+      "scene": "walkway-following",
+      "count": 75,
+      "file": "walkway-following-75.json",
+      "frames": 1372
     }
   ]
 }

@@ -27,11 +27,13 @@ const GROUPS = [
     ],
   },
     {
-    title: 'Improved rules (following model)',
+    title: 'Improved rules',
     scenes: [
       { id: 'airplane-following', name: 'Airplane', page: 'pages/replay3d.html?scene=airplane-following&count=102' },
       { id: 'queue-following', name: 'Queue', page: 'pages/replay3d.html?scene=queue-following&count=15' },
-      { id: 'subway-following', name: 'Subway', page: 'pages/replay3d.html?scene=subway-following&count=88' },
+      { id: 'subway-following', name: 'Subway (following)', page: 'pages/replay3d.html?scene=subway-following&count=88' },
+      { id: 'subway-crowd', name: 'Subway (pushing to board)', page: 'pages/replay3d.html?scene=subway-crowd&count=88' },
+      { id: 'walkway-following', name: 'Walkway', page: 'pages/replay3d.html?scene=walkway-following&count=75' },
     ],
   },
 ];

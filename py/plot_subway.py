@@ -1,4 +1,4 @@
-"""Subway: boarding in files vs pushing toward the door.
+"""Subway: boarding in files vs everyone looking for a way to the door.
 
 python py/plot_subway.py                 # numbers for seeds 1-5, plot of the first
 """
@@ -12,11 +12,12 @@ matplotlib.use("Agg")            # save to a file, no window
 import matplotlib.pyplot as plt
 
 from subway_crowd import CrowdSubwayScene
-from subway_following import (ARRIVED, DOOR_X, DOORS, DOORS_MOVE_S, DOORS_OPEN_S,
-                              GONE, UNITS_PER_M, SubwayScene, wall_boxes)
+from subway_following import (ARRIVED, DOOR_X, DOORS, GONE, THROUGH, UNITS_PER_M,
+                              SubwayScene, wall_boxes)
 
 SCENES = {"before: following in files": SubwayScene,
-          "now: everyone pushes toward the door": CrowdSubwayScene}
+          "now, normal": lambda: CrowdSubwayScene("normal"),
+          "now, rush": lambda: CrowdSubwayScene("rush")}
 
 
 def simulate(name, seed, max_time=90):
@@ -24,15 +25,18 @@ def simulate(name, seed, max_time=90):
     scene = SCENES[name]()
     boarding = [p for p in scene.people if p.boarding]
     paths = {p.id: [] for p in scene.people}
-    start = {}                   # distance to the door when the doors are open
+    start, started = {}, set()   # distance to the door when boarding starts there
     crossed = {}                 # id -> time and place of stepping in
     off_done, min_dist, most_abreast, mixed = {}, float("inf"), 0, 0
     while scene.time < max_time and not scene.done():
         scene.step()
         for p in scene.visible():
             paths[p.id].append((p.x, p.y))
-        if not start and scene.time >= DOORS_OPEN_S + DOORS_MOVE_S:
-            start = {p.id: math.dist((p.x, p.y), (DOOR_X, DOORS[p.door])) for p in boarding}
+        for d in range(len(DOORS)):      # who stands where when boarding starts at a door
+            if d not in started and any(p.door == d and p.state == THROUGH for p in boarding):
+                started.add(d)
+                start.update({p.id: math.dist((p.x, p.y), (DOOR_X, DOORS[d]))
+                              for p in boarding if p.door == d})
         for p in scene.people:
             if p.boarding and p.x > DOOR_X and p.id not in crossed:
                 crossed[p.id] = (scene.time, p.y - DOORS[p.door])
@@ -50,7 +54,8 @@ def simulate(name, seed, max_time=90):
     # Overtaking: pairs at one door who got in in the other order than they stood.
     swaps = pairs = 0
     for a, b in itertools.combinations(boarding, 2):
-        if a.door == b.door and a.id in crossed and b.id in crossed:
+        if (a.door == b.door and a.id in crossed and b.id in crossed
+                and a.id in start and b.id in start):
             pairs += 1
             swaps += (start[a.id] - start[b.id]) * (crossed[a.id][0] - crossed[b.id][0]) < 0
     inside = sum(p.state == ARRIVED for p in scene.people)
@@ -71,7 +76,7 @@ def main():
     parser.add_argument("--out", default="subway_compare.png")
     args = parser.parse_args()
 
-    fig, axes = plt.subplots(1, 2, figsize=(12, 6), sharex=True, sharey=True,
+    fig, axes = plt.subplots(1, 3, figsize=(15, 6), sharex=True, sharey=True,
                              layout="constrained")
     for seed in args.seeds:
         for ax, name in zip(axes, SCENES):

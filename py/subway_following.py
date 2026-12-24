@@ -346,19 +346,24 @@ class SubwayScene:
         share = {WAITING: 0.75, ARRIVED: 0.6}
         return share.get(a.state, 0.3), share.get(b.state, 0.3)
 
+    def body_gap(self, a, b):
+        """Two people closer than this push each other apart (at most BODY_GAP)."""
+        return BODY_GAP
+
     def keep_apart(self):
         """Push overlapping people apart and keep everyone out of the walls."""
         here = sorted(self.visible(), key=lambda p: p.x)
         for i, a in enumerate(here):
             for b in here[i + 1:]:
+                gap = self.body_gap(a, b)
                 if b.x - a.x >= BODY_GAP:
                     break
                 dx, dy = a.x - b.x, a.y - b.y
                 dist = math.hypot(dx, dy)
-                if dist >= BODY_GAP or dist < 1e-9:
+                if dist >= gap or dist < 1e-9:
                     continue
                 wa, wb = self.give_way(a, b)
-                push = (BODY_GAP - dist) * 0.35 / (wa + wb)
+                push = (gap - dist) * 0.35 / (wa + wb)
                 ux, uy = dx / dist, dy / dist
                 # A small sideways part lets two people walk around each other.
                 px, py = ux - 0.4 * uy, uy + 0.4 * ux

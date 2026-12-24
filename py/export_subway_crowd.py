@@ -1,4 +1,9 @@
-"""Export the subway scene where everyone pushes toward the door for the web replay viewer."""
+"""Export the subway scene without following for the web replay viewer.
+
+python py/export_subway_crowd.py          # normal
+python py/export_subway_crowd.py --rush   # people are in a hurry
+"""
+import argparse
 import random
 import sys
 from pathlib import Path
@@ -14,8 +19,12 @@ SEED = 3
 MAX_TIME = 120
 EXTRA_FRAMES = 40                # keep the last 2 seconds on screen
 
+parser = argparse.ArgumentParser()
+parser.add_argument("--rush", action="store_true")
+rush = parser.parse_args().rush
+
 random.seed(SEED)
-scene = CrowdSubwayScene()
+scene = CrowdSubwayScene("rush" if rush else "normal")
 count = len(scene.people)
 frames, offsets, openings = [], [], []
 
@@ -41,7 +50,7 @@ for _ in range(EXTRA_FRAMES):
 
 replay = {
     "version": 1,
-    "scene": "subway-crowd",
+    "scene": "subway-rush" if rush else "subway-crowd",
     "agent_count": count,
     "width": 600,
     "height": 600,

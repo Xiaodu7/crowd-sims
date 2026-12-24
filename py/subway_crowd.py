@@ -1,6 +1,7 @@
 """Subway scene, second version: people push toward the door, nobody follows.
 
 python py/subway_crowd.py            # window
+python py/subway_crowd.py --rush     # people are in a hurry
 python py/subway_crowd.py --seed 1   # repeatable run
 
 In subway_following.py people board in two files, one behind the other. Here
@@ -11,48 +12,75 @@ open direction toward their own goal (Moussaid, Helbing & Theraulaz 2011,
     speed:     v = min(v0, d / tau),  tau = 0.5 s
 f(a) = free distance in direction a, a0 = direction of the goal, d = free
 distance in the chosen direction. Bodies that touch push each other apart.
-The train, the doors and the starting crowd are the same as in subway_following.py.
+How many people push, and how close they stand, comes from real people in front
+of an entrance (see CROWDS). The train, the doors and the starting crowd are the
+same as in subway_following.py.
 """
 import argparse
 import math
 import random
 
-from subway_following import (ARRIVED, DOOR_HALF, DOOR_X, DOORS, FREE, GONE, ON_PER_DOOR,
-                              RADIUS, REACTION_S, SUBSTEPS, THROUGH, TIMESTEP, UNITS_PER_M,
+from subway_following import (ARRIVED, BODY_GAP, DOOR_HALF, DOOR_X, DOORS, FREE, GONE, ON_PER_DOOR,
+                              RADIUS, SUBSTEPS, THROUGH, TIMESTEP, UNITS_PER_M,
                               WAIT_GAP, WAITING, WALK_UP, SubwayScene, scattered)
 
 # ---------- Choosing a direction (Moussaid et al. 2011) ----------
 TAU = 0.5
 LOOK_AHEAD = 2.5 * UNITS_PER_M   # D; the paper uses 10 m, a waiting crowd sees less
 ANGLES = [math.radians(a) for a in range(-75, 76, 15)]
+BOARDING_ANGLES = ANGLES[2:-2]    # up to 45 degrees: no detours around a waiting crowd
+
+# ---------- Real people in front of an entrance ----------
+# Adrian et al. 2018 (doi:10.34735/ped.2018.1): crowds walk toward a 0.5 m gate.
+# Lugering et al. 2022 (doi:10.34735/ped.2022.4): who pushes, rated every second.
+# Numbers from py/entrance_data.py, Forschungszentrum Juelich.
+#   pushers  share of people who push more than half of the time
+#   gap      distance to the nearest person (m): someone who pushes / who does not
+CROWDS = {
+    "normal": {"pushers": 0.19, "gap": (0.36, 0.43)},
+    "rush": {"pushers": 0.57, "gap": (0.32, 0.37)},
+}
 
 # ---------- Our rules (not from the paper) ----------
-PUSH_SPEED = 0.35 * UNITS_PER_M  # boarding people keep pressing forward when blocked
+PUSH_SPEED = 0.35 * UNITS_PER_M  # people who push keep pressing forward when blocked
+CREEP_SPEED = 0.15 * UNITS_PER_M  # the others only shuffle along with the crowd
 ACCEL_S = 0.25                   # time to change speed or direction
 DOOR_SPEED = 0.7 * UNITS_PER_M   # people step carefully over the gap to the train
 PERSONAL_GAP = 2.7               # center distance people try to keep (0.43 m)
 GET_OFF_DELAY_S = (0.1, 4.0)     # not everyone stands ready at the door
-# How many people may still be getting off when someone starts to board.
-# Assumption: half wait for everyone, some go early, a few push in.
-PATIENCE = [(0, 0.5), (3, 0.3), (6, 0.2)]
+# Real people rarely overtake on the way to a gate (6% of pairs, 11% in a hurry).
+# So nobody gets ahead of a person who is closer to the door and within this range (m).
+KEEP_ORDER = {False: 1.6, True: 1.0}     # does not push / pushes
+KEEP_BEHIND = 0.24               # stay at least this much farther from the door (m)
+AT_DOOR = 0.8 * UNITS_PER_M      # this close to the opening nobody waits any more
+START_DELAY_S = (0.1, 0.8)       # people watch the door and start quickly
+# Assumption: only people who push start before everyone got off. This is how
+# many may still be getting off. The experiment had nobody coming out.
+EARLY = (1, 6)
 
 
 class CrowdSubwayScene(SubwayScene):
-    def __init__(self):
+    def __init__(self, crowd="normal"):
         super().__init__()
+        self.crowd = CROWDS[crowd]
         self.free_places = {}    # door -> standing places in the train
         for p in self.people:
-            p.vx = p.vy = 0.0
-            if not p.boarding:
-                p.delay = random.uniform(*GET_OFF_DELAY_S)
-            p.wish = (0.0, 0.0)
-            p.patience = random.choices([n for n, _ in PATIENCE],
-                                        [share for _, share in PATIENCE])[0]
-            p.lane_y = random.uniform(-0.6, 0.6)
+            self.add_crowd_traits(p)
+
+    def add_crowd_traits(self, p):
+        p.vx = p.vy = 0.0
+        if not p.boarding:
+            p.delay = random.uniform(*GET_OFF_DELAY_S)
+        p.wish = (0.0, 0.0)
+        p.pushes = p.boarding and random.random() < self.crowd["pushers"]
+        p.gap = self.crowd["gap"][0 if p.pushes else 1] * UNITS_PER_M
+        p.patience = random.randint(*EARLY) if p.pushes else 0
+        p.lane_y = random.uniform(-0.6, 0.6)
 
     def step(self):
         self.start_moving()
         self.choose_directions()
+        self.keep_order()
         for _ in range(SUBSTEPS):
             self.move()
             self.step_aside()
@@ -77,6 +105,7 @@ class CrowdSubwayScene(SubwayScene):
                 if p.door == door and p.boarding and p.state in (WAITING, WALK_UP):
                     if getting_off <= p.patience:
                         p.state = THROUGH
+                        p.delay = random.uniform(*START_DELAY_S)
 
     def standing_place(self, door):
         """The first to get in walk to the far places, the last stay near the door."""
@@ -100,6 +129,11 @@ class CrowdSubwayScene(SubwayScene):
         return (p.boarding and q.boarding and p.state == q.state == THROUGH
                 and p.door == q.door and self.to_door(p) < self.to_door(q))
 
+    def body_gap(self, a, b):
+        if a.boarding and b.boarding and a.state == b.state == THROUGH:
+            return min(BODY_GAP, (a.gap + b.gap) / 2)
+        return BODY_GAP
+
     def give_way(self, a, b):
         if a.boarding != b.boarding and a.state == b.state == THROUGH:
             return (0.5, 0.15) if a.boarding else (0.15, 0.5)   # let people get off
@@ -112,7 +146,8 @@ class CrowdSubwayScene(SubwayScene):
     # ---------- Where to go ----------
     def target(self, p):
         """The goal right now: the nearest part of the door opening, then beyond."""
-        if p.state != THROUGH:
+        pushed_back = not p.boarding and p.x > DOOR_X - 1  # back in the train
+        if p.state != THROUGH and not pushed_back:
             return p.goal
         door_y = DOORS[p.door]
         room = DOOR_HALF - 1.6
@@ -168,7 +203,7 @@ class CrowdSubwayScene(SubwayScene):
             if p.state == THROUGH and abs(p.x - DOOR_X) < 3:
                 v0 = min(v0, DOOR_SPEED)
             best = None
-            for angle in ANGLES:
+            for angle in BOARDING_ANGLES if p.boarding else ANGLES:
                 ux, uy = math.cos(straight + angle), math.sin(straight + angle)
                 free = self.free_distance(p, ux, uy, v0, others)
                 cost = (LOOK_AHEAD ** 2 + free ** 2
@@ -178,12 +213,29 @@ class CrowdSubwayScene(SubwayScene):
                     best = (cost, ux, uy, free)
             _, ux, uy, free = best
             speed = min(v0, free / TAU)
-            if p.state == THROUGH and speed < PUSH_SPEED:
-                speed = PUSH_SPEED                         # press toward the door
+            at_door = p.boarding and self.to_door(p) < AT_DOOR
+            press = PUSH_SPEED if p.pushes or not p.boarding or at_door else CREEP_SPEED
+            leaving = p.state == FREE and not p.boarding
+            if (p.state == THROUGH or leaving) and speed < press:
+                speed = press                              # press toward the door
                 ux, uy = gx / dist, gy / dist
             if p.state != THROUGH:
                 speed = min(speed, dist / TAU)             # slow down to stop
             p.wish = (ux * speed, uy * speed)
+
+    def keep_order(self):
+        """Do not come closer to the door than people who are already closer."""
+        going = [(p, self.to_door(p)) for p in self.people
+                 if p.boarding and p.state == THROUGH and p.delay <= 0]
+        for p, left in going:
+            speed = limit = math.hypot(*p.wish)
+            reach = KEEP_ORDER[p.pushes] * UNITS_PER_M
+            for q, q_left in going:
+                if q_left < left and q.door == p.door and math.dist((p.x, p.y), (q.x, q.y)) < reach:
+                    spare = left - q_left - KEEP_BEHIND * UNITS_PER_M
+                    limit = min(limit, q.speed + 2 * max(0.0, spare))
+            if limit < speed:
+                p.wish = (p.wish[0] * limit / speed, p.wish[1] * limit / speed)
 
     # ---------- Moving ----------
     def move(self):
@@ -211,7 +263,7 @@ class CrowdSubwayScene(SubwayScene):
             left = math.dist((p.x, p.y), p.goal)
             if p.state == WALK_UP:
                 if left < 0.7 or p.free_time > 14:
-                    p.state, p.delay = WAITING, random.uniform(*REACTION_S)
+                    p.state = WAITING
             elif p.boarding:
                 if left < 0.6 or p.free_time > 8:
                     p.state, p.speed, p.vx, p.vy = ARRIVED, 0.0, 0.0, 0.0
@@ -225,11 +277,12 @@ def main():
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--rush", action="store_true", help="people are in a hurry")
     args = parser.parse_args()
     if args.seed is not None:
         random.seed(args.seed)
 
-    scene = CrowdSubwayScene()
+    scene = CrowdSubwayScene("rush" if args.rush else "normal")
     pygame.display.init()
     screen = pygame.display.set_mode((600, 600))
     pygame.display.set_caption("Subway - everyone pushes toward the door")

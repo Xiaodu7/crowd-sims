@@ -147,6 +147,12 @@ python imitation/evaluate_following.py
 python imitation/export_following.py
 ```
 
+`python imitation/train_people.py` teaches the walking network with real people
+instead: the single-file experiment of Paetzke et al., Pedestrian Dynamics Data
+Archive, Forschungszentrum Juelich, <https://doi.org/10.34735/ped.2021.5>. Download
+the two trajectory zip files (txt) into `imitation/people_data/` first. Situations
+that do not occur in the experiment are filled in with our rules.
+
 Run the Python checks with `python -m unittest discover -s imitation/tests`.
 Browser checks are in `tests/test_replay_browser.py`; install Playwright and
 Chromium (`python -m pip install playwright`, then

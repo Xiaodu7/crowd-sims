@@ -70,6 +70,12 @@
       "frames": 3558
     },
     {
+      "scene": "airplane-learned-people",
+      "count": 102,
+      "file": "airplane-learned-people-102.json",
+      "frames": 3785
+    },
+    {
       "scene": "queue",
       "count": 3,
       "file": "queue-3.json",

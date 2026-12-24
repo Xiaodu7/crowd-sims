@@ -25,6 +25,13 @@ class AirplaneFollowingTests(unittest.TestCase):
         self.assertLess(slower, -0.1)
         self.assertGreater(faster, 0.1)
 
+    def test_network_from_real_people(self):
+        walk = load_policy("policy_people")
+        start, blocked = walk(np.array([[MAX_GAP, 0.0, 1.0, 1.0],
+                                        [0.4, 0.6, 0.0, 1.0]], np.float32))
+        self.assertGreater(start, 0.2)                     # free aisle: start walking
+        self.assertLess(blocked, -0.2)                     # someone stands there: brake
+
     def test_step_out_only_when_the_aisle_is_free(self):
         step_out = load_decision("step_out")
         self.assertTrue(step_out((MAX_GAP, MAX_GAP, 0.0)))

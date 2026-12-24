@@ -132,6 +132,21 @@ a previously completed run. Provide a path after `--export-json` to override
 the output location; explicit paths inside `data/replays` are also cataloged.
 The retraining workflow now exports directly into this same web directory.
 
+### Airplane: learning the following model
+
+A second airplane pipeline imitates the following model of `py/airplane.py`
+(Lemercier et al. 2012). The network sees the gap, its own speed, the leader's
+speed and the preferred speed, and returns an acceleration. Two more small
+networks decide when to step into the aisle and when to let a waiting row go first.
+
+```
+python imitation/train_following.py
+python imitation/train_following.py --only-distance
+python imitation/train_decisions.py
+python imitation/evaluate_following.py
+python imitation/export_following.py
+```
+
 Run the Python checks with `python -m unittest discover -s imitation/tests`.
 Browser checks are in `tests/test_replay_browser.py`; install Playwright and
 Chromium (`python -m pip install playwright`, then

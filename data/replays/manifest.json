@@ -64,6 +64,12 @@
       "frames": 3672
     },
     {
+      "scene": "airplane-learned-following",
+      "count": 102,
+      "file": "airplane-learned-following-102.json",
+      "frames": 3558
+    },
+    {
       "scene": "queue",
       "count": 3,
       "file": "queue-3.json",

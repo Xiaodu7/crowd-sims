@@ -356,7 +356,8 @@ function updatePeople(dt) {
       // In the subway crowd, ignore small pushes so people do not spin around.
       const moving = Math.hypot(vx, vz) > (replay.train || replay.belts ? 0.08 : 0.02);
       const standingInSubway = !moving && replay.train;
-      const standingInCabin = !moving && replay.scene === 'airplane-following';
+      const standingInCabin = !moving &&
+        ['airplane-following', 'airplane-learned-following'].includes(replay.scene);
       const standingInQueue = !moving && replay.scene === 'queue-following';
       const standingOnBelt = !moving && onBelt;
       if (moving || standingOnBelt || standingInCabin || standingInQueue || standingInSubway) {

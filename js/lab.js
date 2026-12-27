@@ -31,7 +31,8 @@ const GROUPS = [
     {
     title: 'Improved rules',
     scenes: [
-      { id: 'airplane-following', name: 'Airplane', page: 'pages/replay3d.html?scene=airplane-following&count=102' },
+      { id: 'airplane-luggage', name: 'Airplane (with luggage)', page: 'pages/replay3d.html?scene=airplane-luggage&count=102' },
+      { id: 'airplane-following', name: 'Airplane (no luggage)', page: 'pages/replay3d.html?scene=airplane-following&count=102' },
       { id: 'queue-following', name: 'Queue', page: 'pages/replay3d.html?scene=queue-following&count=15' },
       { id: 'subway-following', name: 'Subway (following)', page: 'pages/replay3d.html?scene=subway-following&count=88' },
       { id: 'subway-crowd', name: 'Subway (no following)', page: 'pages/replay3d.html?scene=subway-crowd&count=88' },

@@ -76,6 +76,12 @@
       "frames": 3785
     },
     {
+      "scene": "airplane-luggage",
+      "count": 102,
+      "file": "airplane-luggage-102.json",
+      "frames": 6355
+    },
+    {
       "scene": "queue",
       "count": 3,
       "file": "queue-3.json",

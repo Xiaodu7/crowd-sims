@@ -2,6 +2,7 @@
 
 python py/airplane.py                     # following model (default)
 python py/airplane.py --model original    # old behavior, for comparison
+python py/airplane.py --no-luggage        # nobody has a bag in the overhead bins
 python py/airplane.py --seed 1            # repeatable run
 """
 import argparse
@@ -42,8 +43,11 @@ WALK_SPEED_M = (0.8, 1.3)        # preferred aisle speed, random per person
 SIDE_SPEED_M = 0.6               # sideways speed between the seats
 EXIT_SPEED_M = 1.3               # speed after leaving the cabin
 STAND_UP_S = (0.0, 6.0)          # delay before a person is ready
-LUGGAGE_CHANCE = 0.7
-LUGGAGE_S = (1.0, 6.0)           # time spent taking luggage
+# Luggage: both numbers are guesses. With them about 19 people per minute leave,
+# close to real flights: 15-17 on average (Wald et al. 2014), and 18-29 in the
+# first minute (middle half of 186 flights, Schultz 2018).
+LUGGAGE_CHANCE = 0.7             # share of people with a bag in the overhead bin
+LUGGAGE_S = (1.0, 6.0)           # time to take it down, standing in the aisle
 CLEAR_BEHIND_M = 0.7             # free aisle needed behind the row
 CLEAR_AHEAD_M = 0.5              # free aisle needed ahead of the row
 CLOSE_GAP_M = 0.6                # walk up to this distance in the queue
@@ -85,8 +89,9 @@ def move_toward(value, goal, max_step):
 
 
 class AirplaneScene:
-    def __init__(self, model="following"):
+    def __init__(self, model="following", luggage=True):
         self.model = model
+        self.luggage = luggage   # do people take bags from the overhead bins?
         self.time = 0.0
         self.agents = []
         self.leftRows = []
@@ -193,18 +198,17 @@ class AirplaneScene:
         for agent in self.agents:
             agent.v_pref = random.uniform(*WALK_SPEED_M) * PX_PER_M
             agent.ready_time = random.uniform(*STAND_UP_S)
-            # Luggage is off for now (not requested yet). To use it later,
-            # uncomment the next two lines and delete "agent.luggage = 0.0".
-            # It would also need a luggage animation in the 3D viewer.
-            # has_luggage = random.random() < LUGGAGE_CHANCE
-            # agent.luggage = random.uniform(*LUGGAGE_S) if has_luggage else 0.0
-            agent.luggage = 0.0
+            agent.luggage = 0.0  # seconds still needed for the overhead bag
             # Small body sway (visual only, not part of the paper)
             agent.sway_phase = random.uniform(0, 2 * math.pi)
             agent.sway_speed = random.uniform(1.0, 2.0)
             agent.sway_size = 1.0
             agent.in_aisle = False
             agent.polite = random.random() < POLITE_CHANCE
+        if self.luggage:
+            for agent in self.agents:
+                if random.random() < LUGGAGE_CHANCE:
+                    agent.luggage = random.uniform(*LUGGAGE_S)
 
     def step_following(self):
         for _ in range(SUBSTEPS):
@@ -223,6 +227,9 @@ class AirplaneScene:
         t = self.time * agent.sway_speed + agent.sway_phase
         sway = Vector2(math.sin(t), 0.3 * math.sin(1.7 * t))
         return agent.position + sway * agent.sway_size
+
+    def taking_luggage(self, agent):
+        return agent.state == EXITING and agent.in_aisle and agent.luggage > 0
 
     def get_lane(self):
         """Everyone in the aisle, front (nearest the exit) to back."""
@@ -369,7 +376,7 @@ class AirplaneScene:
             return (0, 255, 0)
         if agent.state == SEATED:
             return (110, 130, 160)                    # blue-gray: seated
-        if agent.state == EXITING and agent.in_aisle and agent.luggage > 0:
+        if self.taking_luggage(agent):
             return (255, 150, 0)                      # orange: luggage
         # White when stopped, green at full speed
         t = min(agent.velocity.length() / (WALK_SPEED_M[1] * PX_PER_M), 1)
@@ -390,12 +397,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", choices=["original", "following"],
                         default="following")
+    parser.add_argument("--no-luggage", action="store_true")
     parser.add_argument("--seed", type=int, default=None)
     args = parser.parse_args()
 
     if args.seed is not None:
         random.seed(args.seed)
-    scene = AirplaneScene(args.model)
+    scene = AirplaneScene(args.model, luggage=not args.no_luggage)
 
     pygame.display.init()        # display only, so no ALSA sound messages
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))

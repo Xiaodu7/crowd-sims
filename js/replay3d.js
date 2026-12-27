@@ -313,7 +313,14 @@ async function buildPeople() {
       standStart = standEnd - standFrames;
       preRoll = Math.max(preRoll, -standStart);
     }
-    people.push({ person, heading: 0, walkWeight: 0, standStart, standEnd });
+    const luggage = replay.luggage?.[tracks.ids[a]]; // [first frame, last frame] of taking it down
+    let suitcase = null;
+    if (luggage) {
+      suitcase = new THREE.Mesh(suitcaseGeometry, suitcaseMaterials[tracks.ids[a] % suitcaseMaterials.length]);
+      suitcase.castShadow = true;
+      person.root.add(suitcase);
+    }
+    people.push({ person, heading: 0, walkWeight: 0, standStart, standEnd, luggage, suitcase });
   }
   preRoll = Math.ceil(preRoll);
   timeline.min = -preRoll;
@@ -325,6 +332,25 @@ function sitAmount(p) {
   if (framePosition >= p.standEnd) return 0;
   const t = (framePosition - p.standStart) / (p.standEnd - p.standStart);
   return 1 - t * t * (3 - 2 * t); // smoothstep: eases in and out
+}
+
+// Overhead bag: comes down in front of the person, then rolls behind them.
+// Returns how far the arms are up (1 = at the bin, 0 = down).
+const suitcaseGeometry = new THREE.BoxGeometry(1.0, 1.6, 0.6);
+const suitcaseMaterials = [0x2f4b7c, 0x8c3b3b, 0x3d3d3d, 0x4f7a5b].map(
+  (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.7 }));
+function updateSuitcase(p) {
+  if (!p.luggage) return 0;
+  const [first, last] = p.luggage;
+  const t = (framePosition - first) / (last - first); // 0 = starts, 1 = bag is down
+  p.suitcase.visible = t >= 0.4;                      // before that it is still in the bin
+  if (t <= 0 || t >= 1) {
+    p.suitcase.position.set(0, 0.8, -1.2);
+    return 0;
+  }
+  const down = Math.max(0, (t - 0.4) / 0.6);
+  p.suitcase.position.set(0, THREE.MathUtils.lerp(5.2, 0.8, down), 1.1);
+  return t < 0.4 ? Math.min(1, t / 0.15) : 1 - down;
 }
 
 function updatePeople(dt) {
@@ -340,6 +366,7 @@ function updatePeople(dt) {
     // Seated people sit slightly behind their standing spot, facing the exit.
     p.person.root.position.set(position[0], 0, position[1] - sit * SEAT_DEPTH_OFFSET);
 
+    const reach = updateSuitcase(p);
     let speed = 0;
     if (sit === 0 && framePosition >= 0) {
       let [vx, vz] = sampleVelocity(tracks, a, framePosition, 2);
@@ -357,7 +384,7 @@ function updatePeople(dt) {
       const moving = Math.hypot(vx, vz) > (replay.train || replay.belts ? 0.08 : 0.02);
       const standingInSubway = !moving && replay.train;
       const standingInCabin = !moving &&
-        ['airplane-following', 'airplane-learned-following', 'airplane-learned-people'].includes(replay.scene);
+        ['airplane-following', 'airplane-luggage', 'airplane-learned-following', 'airplane-learned-people'].includes(replay.scene);
       const standingInQueue = !moving && replay.scene === 'queue-following';
       const standingOnBelt = !moving && onBelt;
       if (moving || standingOnBelt || standingInCabin || standingInQueue || standingInSubway) {
@@ -373,6 +400,7 @@ function updatePeople(dt) {
           const inAisle = Math.abs(position[0]) < 1.5;
           // In the aisle: face the exit. Between the seats: face the aisle.
           target = inAisle ? 0 : Math.atan2(-position[0], 0);
+          if (reach > 0) target = tracks.ids[a] % 6 < 3 ? Math.PI / 2 : -Math.PI / 2; // face the bin over the own seat
         }
         const diff = Math.atan2(Math.sin(target - p.heading), Math.cos(target - p.heading));
         p.heading += diff * Math.min(1, TURN_RATE * dt);
@@ -384,7 +412,7 @@ function updatePeople(dt) {
 
     const targetWalk = speed > MOVING_THRESHOLD ? 1 : 0;
     p.walkWeight += (targetWalk - p.walkWeight) * Math.min(1, 6 * dt);
-    p.person.update(playing ? dt : 0, sit, p.walkWeight, speed);
+    p.person.update(playing ? dt : 0, sit, p.walkWeight, speed, reach);
   }
 }
 

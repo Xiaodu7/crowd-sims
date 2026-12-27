@@ -69,8 +69,8 @@ def observe_rows(agent, spots):
 class TeacherScene(AirplaneScene):
     """The rule-based scene. Writes down what everyone sees and does."""
 
-    def __init__(self, disturb=0.0):
-        super().__init__("following")
+    def __init__(self, disturb=0.0, luggage=False):
+        super().__init__("following", luggage)     # the networks learned without luggage
         self.disturb = disturb   # chance per person and frame of a small push
         self.states, self.actions = [], []
         self.step_out_log, self.give_way_log = [], []      # (what I see, yes or no)
@@ -124,8 +124,8 @@ class LearnedScene(TeacherScene):
     Leave step_out or give_way out to use the teacher's rule for it.
     """
 
-    def __init__(self, walk, step_out=None, give_way=None):
-        super().__init__()
+    def __init__(self, walk, step_out=None, give_way=None, luggage=False):
+        super().__init__(luggage=luggage)
         self.walk, self.step_out, self.give_way = walk, step_out, give_way
         self.agreed = {"step_out": [0, 0], "give_way": [0, 0]}     # same as teacher, all
         self.stopped_by_limit = 0      # times the no-overlap limit had to help

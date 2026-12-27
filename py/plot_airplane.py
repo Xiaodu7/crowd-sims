@@ -1,7 +1,7 @@
-"""Space-time plot of the airplane aisle: original vs following.
+"""Space-time plot of the airplane aisle: original, following, and following with luggage.
 
-python py/plot_airplane.py                  # first 120 simulated seconds
-python py/plot_airplane.py --max-time 300
+python py/plot_airplane.py                  # first 360 simulated seconds
+python py/plot_airplane.py --max-time 120
 """
 import argparse
 import random
@@ -13,9 +13,9 @@ import matplotlib.pyplot as plt
 from airplane import AirplaneScene, EXITING, EXITED, EXIT_Y, PX_PER_M
 
 
-def simulate(model, seed, max_time):
+def simulate(name, model, luggage, seed, max_time):
     random.seed(seed)
-    scene = AirplaneScene(model)
+    scene = AirplaneScene(model, luggage)
     times, places, speeds = [], [], []
     last_y = {}                  # id -> y in the previous frame
     backward = 0                 # times someone in the aisle moved backward
@@ -42,10 +42,11 @@ def simulate(model, seed, max_time):
                 places.append((EXIT_Y - a.position.y) / PX_PER_M)
                 speeds.append(max(0.0, a.velocity.y) / PX_PER_M)
         if frame % 400 == 0:
-            print(f"  {model}: {scene.time:.0f} s simulated")
+            print(f"  {name}: {scene.time:.0f} s simulated")
 
     out = sum(a.state == EXITED for a in scene.agents)
-    print(f"{model}: {out}/{len(scene.agents)} out after {scene.time:.0f} s, "
+    print(f"{name}: {out}/{len(scene.agents)} out after {scene.time:.0f} s "
+          f"({60 * out / scene.time:.0f} per minute), "
           f"min distance {min_dist:.2f} m, backward moves {backward}")
     return times, places, speeds
 
@@ -53,17 +54,20 @@ def simulate(model, seed, max_time):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--max-time", type=float, default=120)
+    parser.add_argument("--max-time", type=float, default=360)
     parser.add_argument("--out", default="airplane_compare.png")
     args = parser.parse_args()
 
-    fig, axes = plt.subplots(1, 2, figsize=(13, 5), sharex=True, sharey=True,
+    scenes = [("original", "original", False),
+              ("following, no luggage", "following", False),
+              ("following, with luggage", "following", True)]
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5), sharex=True, sharey=True,
                              layout="constrained")
-    for ax, model in zip(axes, ["original", "following"]):
-        times, places, speeds = simulate(model, args.seed, args.max_time)
+    for ax, (name, model, luggage) in zip(axes, scenes):
+        times, places, speeds = simulate(name, model, luggage, args.seed, args.max_time)
         dots = ax.scatter(times, places, c=speeds, s=2, cmap="viridis",
                           vmin=0, vmax=1.3)
-        ax.set_title(model)
+        ax.set_title(name)
         ax.set_xlabel("time (s)")
     axes[0].set_ylabel("distance to exit (m)")
     axes[0].set_ylim(17, 0)      # exit at the top

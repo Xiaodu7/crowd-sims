@@ -15,7 +15,7 @@
 // just different joint angles, blended by the update() function below.
 // Everything is in world units; a standing person is about 6 units tall.
 //
-// createPerson() returns { root, canSit, update(dt, sit, walk, speed) }.
+// createPerson() returns { root, canSit, update(dt, sit, walk, speed, reach) }.
 // Any other character (for example soldier.js) only needs the same interface.
 
 import * as THREE from 'three';
@@ -154,7 +154,8 @@ export function createPerson(seed) {
 
   // sit: 1 = seated, 0 = standing (values in between = getting up)
   // walk: 0 = standing still, 1 = walking; speed in world units per second
-  function update(dt, sit, walk, speed) {
+  // reach: 1 = both arms up at the overhead bin, 0 = arms down
+  function update(dt, sit, walk, speed, reach = 0) {
     phase += dt * (speed / 1.6) * Math.PI;
     const swing = Math.sin(phase);
 
@@ -187,7 +188,7 @@ export function createPerson(seed) {
       });
     }
     shoulders.forEach((joint, i) => {
-      joint.rotation.x = lerp(armWalk[i], -0.8, sit);
+      joint.rotation.x = lerp(lerp(armWalk[i], -0.8, sit), -2.7, reach);
     });
     // Leaning forward is how people get out of a chair: strongest halfway up.
     const standUpLean = Math.sin(Math.PI * sit) * 0.6;

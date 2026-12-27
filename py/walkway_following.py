@@ -1,7 +1,8 @@
 """Walkway scene: a moving belt, with the following model on the belt only.
 
-python py/walkway_following.py             # stand on the right, walk on the left
-python py/walkway_following.py --no-sides  # following only: people mix, nobody passes
+python py/walkway_following.py              # like a real airport (see CROWDS)
+python py/walkway_following.py --stand-right # many stand on the right, walk on the left
+python py/walkway_following.py --no-passing  # following only: nobody passes
 python py/walkway_following.py --seed 1    # repeatable run
 
 In the hall people are a loose crowd and walk straight to an entrance. The
@@ -33,9 +34,19 @@ BELT_SPEED = 0.63                # airport belts: about 1.4 mph
 WALK_SPEED = (1.0, 1.6)          # on the floor
 ON_BELT = 0.75                   # people walk slower on a belt (2.24 vs 3 mph)
 
+# ---------- Who stands, and on which side ----------
+#   stand        share of people who stand still on the belt
+#   stand_right  share of the standing people who are on the right side
+#   walk_left    share of the walking people who start on the left side
+CROWDS = {
+    # Measured in a video of Denver airport with walkway_video.py: 6% stand, about
+    # as many on the left (45%) as on the right (48%); people walk everywhere.
+    "airport": {"stand": 0.06, "stand_right": 0.5, "walk_left": 0.5},
+    # The rule "stand right, walk left". Numbers are guesses.
+    "stand right": {"stand": 0.4, "stand_right": 0.9, "walk_left": 1.0},
+}
+
 # ---------- Our rules (not from the paper) ----------
-STAND_SHARE = 0.4                # assumption: this share stands still on the belt
-WRONG_SIDE_SHARE = 0.1           # assumption: standers who stand on the walking side
 MIN_GAP = 0.5
 CLOSE_GAP = 0.7                  # walk up to this distance behind someone
 CLOSE_UP_S = 1.2
@@ -54,19 +65,16 @@ LEFT, RIGHT = -1, 1              # sides of the belt, seen by people walking +x
 
 
 class Person:
-    def __init__(self, id, x, y, sides):
+    def __init__(self, id, x, y, crowd):
         self.id = id
         self.x, self.y = x, y
         self.state = HALL
         self.radius = RADIUS * PX_PER_M
         self.belt = 0 if y < (BELT_Y[0] + BELT_Y[1]) / 2 else 1   # nearest walkway
         self.v_floor = random.uniform(*WALK_SPEED)
-        self.stands = random.random() < STAND_SHARE
-        wrong_side = random.random() < WRONG_SIDE_SHARE
-        if sides:
-            self.side = RIGHT if self.stands and not wrong_side else LEFT
-        else:
-            self.side = random.choice((LEFT, RIGHT))
+        self.stands = random.random() < crowd["stand"]
+        right = crowd["stand_right"] if self.stands else 1 - crowd["walk_left"]
+        self.side = RIGHT if random.random() < right else LEFT
         self.speed = 0.0         # own walking speed; on the belt, relative to it
         self.old_side = None     # the file being left while changing sides
         self.since_change = 99.0
@@ -99,8 +107,9 @@ def rail_rects():
 
 
 class WalkwayScene:
-    def __init__(self, sides=True):
-        self.sides = sides       # True: stand on the right, walk on the left
+    def __init__(self, crowd="airport", passing=True):
+        self.passing = passing   # walk around people who are slower
+        self.keep_left = crowd == "stand right"            # go back after passing
         self.time = 0.0
         self.dt = TIMESTEP / SUBSTEPS
         self.lane_changes = 0
@@ -111,14 +120,14 @@ class WalkwayScene:
             if all(math.dist(place, other) > 0.65 for other in places):
                 places.append(place)
         for i, (x, y) in enumerate(places):
-            self.people.append(Person(i, x, y, sides))
+            self.people.append(Person(i, x, y, CROWDS[crowd]))
         self.models = {(belt, side): FollowingModel(self.dt, px_per_m=1.0, min_gap_m=MIN_GAP)
                        for belt in range(2) for side in (LEFT, RIGHT)}
 
     def step(self):
         for _ in range(SUBSTEPS):
             self.step_on()
-            if self.sides:
+            if self.passing:
                 self.change_side()
             self.move_on_belt()
             self.move_on_floor()
@@ -180,7 +189,7 @@ class WalkwayScene:
                 continue
             gap = here[-1].x - p.x if here else 99
             stuck = gap < PASS_GAP and here[-1].speed < 0.5 * p.v_belt
-            back_to_left = p.side == RIGHT and room_ahead > 2.5
+            back_to_left = self.keep_left and p.side == RIGHT and room_ahead > 2.5
             if (stuck and room_ahead > gap + 0.8) or back_to_left:
                 p.old_side, p.side = p.side, -p.side
                 p.since_change = 0.0
@@ -307,13 +316,14 @@ def main():
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, default=None)
-    parser.add_argument("--no-sides", action="store_true",
-                        help="following only: no standing side, no passing")
+    parser.add_argument("--stand-right", action="store_true",
+                        help="many people stand on the right, the others walk on the left")
+    parser.add_argument("--no-passing", action="store_true", help="following only")
     args = parser.parse_args()
     if args.seed is not None:
         random.seed(args.seed)
 
-    scene = WalkwayScene(sides=not args.no_sides)
+    scene = WalkwayScene("stand right" if args.stand_right else "airport", not args.no_passing)
     pygame.display.init()
     screen = pygame.display.set_mode((600, 600))
     pygame.display.set_caption("Walkway - orange stands, green walks")

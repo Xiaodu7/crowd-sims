@@ -109,7 +109,7 @@
       "scene": "subway-crowd",
       "count": 88,
       "file": "subway-crowd-88.json",
-      "frames": 687
+      "frames": 642
     },
     {
       "scene": "subway-following",
@@ -119,9 +119,9 @@
     },
     {
       "scene": "subway-rush",
-      "count": 88,
-      "file": "subway-rush-88.json",
-      "frames": 663
+      "count": 136,
+      "file": "subway-rush-136.json",
+      "frames": 831
     },
     {
       "scene": "walkway-following",

@@ -20,7 +20,7 @@ import argparse
 import math
 import random
 
-from subway_following import (ARRIVED, BODY_GAP, DOOR_HALF, DOOR_X, DOORS, FREE, GONE, ON_PER_DOOR,
+from subway_following import (ARRIVED, BODY_GAP, DOOR_HALF, DOOR_X, DOORS, FREE, GONE,
                               RADIUS, SUBSTEPS, THROUGH, TIMESTEP, UNITS_PER_M,
                               WAIT_GAP, WAITING, WALK_UP, SubwayScene, scattered)
 
@@ -36,9 +36,13 @@ BOARDING_ANGLES = ANGLES[2:-2]    # up to 45 degrees: no detours around a waitin
 # Numbers from py/entrance_data.py, Forschungszentrum Juelich.
 #   pushers  share of people who push more than half of the time
 #   gap      distance to the nearest person (m): someone who pushes / who does not
+#   wait     distance to the nearest person (m) while waiting: before the start (normal),
+#            and 2 s after the start, when the crowd has closed up (rush)
+# Our choice: people = how many wait at each door. In a video of the Beijing subway
+# (youtube.com/watch?v=IRpxsD7QkLI) even more people stand packed at each door.
 CROWDS = {
-    "normal": {"pushers": 0.19, "gap": (0.36, 0.43)},
-    "rush": {"pushers": 0.57, "gap": (0.32, 0.37)},
+    "normal": {"pushers": 0.19, "gap": (0.36, 0.43), "wait": 0.46, "people": 12},
+    "rush": {"pushers": 0.57, "gap": (0.32, 0.37), "wait": 0.41, "people": 24},
 }
 
 # ---------- Our rules (not from the paper) ----------
@@ -47,6 +51,8 @@ CREEP_SPEED = 0.15 * UNITS_PER_M  # the others only shuffle along with the crowd
 ACCEL_S = 0.25                   # time to change speed or direction
 DOOR_SPEED = 0.7 * UNITS_PER_M   # people step carefully over the gap to the train
 PERSONAL_GAP = 2.7               # center distance people try to keep (0.43 m)
+FRONT_ROW = DOOR_X - 3.5         # the first people stand this close to the train
+SIDEWAYS = 1.3                   # above 1: rather behind others than beside the door
 GET_OFF_DELAY_S = (0.1, 4.0)     # not everyone stands ready at the door
 # Real people rarely overtake on the way to a gate (6% of pairs, 11% in a hurry).
 # So nobody gets ahead of a person who is closer to the door and within this range (m).
@@ -60,9 +66,9 @@ EARLY = (1, 6)
 
 
 class CrowdSubwayScene(SubwayScene):
-    def __init__(self, crowd="normal"):
-        super().__init__()
+    def __init__(self, crowd="normal", people=None):
         self.crowd = CROWDS[crowd]
+        super().__init__(self.crowd["people"] if people is None else people)
         self.free_places = {}    # door -> standing places in the train
         for p in self.people:
             self.add_crowd_traits(p)
@@ -76,6 +82,20 @@ class CrowdSubwayScene(SubwayScene):
         p.gap = self.crowd["gap"][0 if p.pushes else 1] * UNITS_PER_M
         p.patience = random.randint(*EARLY) if p.pushes else 0
         p.lane_y = random.uniform(-0.6, 0.6)
+
+    def waiting_places(self, door_y, taken):
+        """A packed crowd: everyone stands as close to the door as the others allow."""
+        gap = self.crowd["wait"] * UNITS_PER_M
+        places = []
+        while len(places) < self.on_per_door:
+            free = []
+            while len(free) < 200:                         # a few free spots, take the best
+                x = random.uniform(-5, FRONT_ROW)
+                y = door_y + random.uniform(-10, 10)
+                if all(math.dist((x, y), other) > gap for other in [*places, *taken]):
+                    free.append((x, y))
+            places.append(min(free, key=lambda c: math.hypot(DOOR_X - c[0], SIDEWAYS * (c[1] - door_y))))
+        return places
 
     def step(self):
         self.start_moving()
@@ -111,7 +131,7 @@ class CrowdSubwayScene(SubwayScene):
         """The first to get in walk to the far places, the last stay near the door."""
         if door not in self.free_places:
             door_y = DOORS[door]
-            places = scattered(ON_PER_DOOR + 4, lambda: (random.uniform(38.5, 47.8),
+            places = scattered(self.on_per_door + 4, lambda: (random.uniform(38.5, 47.8),
                                                door_y + random.uniform(-10, 10)), WAIT_GAP)
             places.sort(key=lambda c: math.dist(c, (DOOR_X + 2, door_y)))
             self.free_places[door] = places

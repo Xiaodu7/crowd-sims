@@ -36,7 +36,7 @@ const GROUPS = [
       { id: 'queue-following', name: 'Queue', page: 'pages/replay3d.html?scene=queue-following&count=15' },
       { id: 'subway-following', name: 'Subway (following)', page: 'pages/replay3d.html?scene=subway-following&count=88' },
       { id: 'subway-crowd', name: 'Subway (no following)', page: 'pages/replay3d.html?scene=subway-crowd&count=88' },
-      { id: 'subway-rush', name: 'Subway (rush hour)', page: 'pages/replay3d.html?scene=subway-rush&count=88' },
+      { id: 'subway-rush', name: 'Subway (rush hour)', page: 'pages/replay3d.html?scene=subway-rush&count=136' },
       { id: 'walkway-following', name: 'Walkway', page: 'pages/replay3d.html?scene=walkway-following&count=75' },
     ],
   },

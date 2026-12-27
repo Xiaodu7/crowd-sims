@@ -113,8 +113,8 @@ class EntranceScene(CrowdSubwayScene):
     """subway_crowd.py with one 0.5 m door, no train and nobody getting off."""
 
     def __init__(self, places, width, crowd):
-        subway_following.OFF_PER_DOOR = subway_following.ON_PER_DOOR = 0
-        super().__init__(crowd)
+        subway_following.OFF_PER_DOOR = 0
+        super().__init__(crowd, people=0)
         half, side = GATE_M / 2 * UNITS_PER_M, width / 2 * UNITS_PER_M
         self.walls = [(DOOR_X - 0.5, half, DOOR_X + 0.5, 60), (DOOR_X - 0.5, -60, DOOR_X + 0.5, -half),
                       (-60, side, DOOR_X, 60), (-60, -60, DOOR_X, -side)]

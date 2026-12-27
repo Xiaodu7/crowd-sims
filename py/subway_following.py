@@ -139,7 +139,8 @@ def scattered(count, sample, gap, taken=()):
 
 
 class SubwayScene:
-    def __init__(self):
+    def __init__(self, on_per_door=None):
+        self.on_per_door = ON_PER_DOOR if on_per_door is None else on_per_door
         self.time = 0.0
         self.dt = TIMESTEP / SUBSTEPS
         self.people = []
@@ -152,20 +153,13 @@ class SubwayScene:
             def in_train():
                 return (random.uniform(37.5, 47.8), door_y + random.uniform(-10, 10))
 
-            def in_crowd():      # denser close to the door, no straight rows
-                while True:
-                    x = 31.5 - abs(random.gauss(0, 7))
-                    y = door_y + random.gauss(0, 5.5)
-                    if x > 10 and abs(y - door_y) < 11:
-                        return x, y
-
             for x, y in scattered(OFF_PER_DOOR, in_train, WAIT_GAP):
                 self.people.append(Person(len(self.people), x, y, door, False))
 
-            places = scattered(ON_PER_DOOR, in_crowd, WAIT_GAP, everyone)
+            places = self.waiting_places(door_y, everyone)
             everyone += places
             places.sort()        # the places farthest from the train fill last
-            late = round(ON_PER_DOOR * LATE_SHARE)
+            late = round(self.on_per_door * LATE_SHARE)
             for i, (x, y) in enumerate(places):
                 person = Person(len(self.people), x, y, door, True)
                 if i < late:
@@ -178,6 +172,17 @@ class SubwayScene:
                 for boarding in (False, True):
                     self.models[door, half, boarding] = FollowingModel(
                         self.dt, px_per_m=UNITS_PER_M, min_gap_m=MIN_GAP_M)
+
+    def waiting_places(self, door_y, taken):
+        """A loose crowd: denser close to the door, no straight rows."""
+        def in_crowd():
+            while True:
+                x = 31.5 - abs(random.gauss(0, 7))
+                y = door_y + random.gauss(0, 5.5)
+                if x > 10 and abs(y - door_y) < 11:
+                    return x, y
+
+        return scattered(self.on_per_door, in_crowd, WAIT_GAP, taken)
 
     # ---------- Train ----------
     def train_offset(self):

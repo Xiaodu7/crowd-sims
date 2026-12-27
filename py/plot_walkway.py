@@ -59,8 +59,9 @@ class OriginalScene:
 
 SCENES = {
     "original": OriginalScene,
-    "airport, following only": lambda: WalkwayScene("airport", passing=False),
-    "airport, with passing": lambda: WalkwayScene("airport"),
+    "airport, following only": lambda: WalkwayScene("airport", passing=False, pairs=False),
+    "airport, with passing": lambda: WalkwayScene("airport", pairs=False),
+    "airport, passing and pairs": lambda: WalkwayScene("airport"),
     "40% stand right, walk left": lambda: WalkwayScene("stand right"),
 }
 
@@ -113,7 +114,7 @@ def main():
     parser.add_argument("--out", default="walkway_compare.png")
     args = parser.parse_args()
 
-    fig, axes = plt.subplots(1, 4, figsize=(18, 4.4), sharex=True, sharey=True,
+    fig, axes = plt.subplots(1, 5, figsize=(21, 4.4), sharex=True, sharey=True,
                              layout="constrained")
     for seed in args.seeds:
         for ax, name in zip(axes, SCENES):

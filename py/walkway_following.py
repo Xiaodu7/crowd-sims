@@ -3,7 +3,8 @@
 python py/walkway_following.py              # like a real airport (see CROWDS)
 python py/walkway_following.py --stand-right # many stand on the right, walk on the left
 python py/walkway_following.py --no-passing  # following only: nobody passes
-python py/walkway_following.py --seed 1    # repeatable run
+python py/walkway_following.py --no-pairs    # everybody is alone
+python py/walkway_following.py --seed 1      # repeatable run
 
 In the hall people are a loose crowd and walk straight to an entrance. The
 following model is used only on the belt, where there is no room to walk freely.
@@ -38,12 +39,14 @@ ON_BELT = 0.75                   # people walk slower on a belt (2.24 vs 3 mph)
 #   stand        share of people who stand still on the belt
 #   stand_right  share of the standing people who are on the right side
 #   walk_left    share of the walking people who start on the left side
+#   pairs        share of people who walk or stand next to someone they know
 CROWDS = {
     # Measured in a video of Denver airport with walkway_video.py: 6% stand, about
     # as many on the left (45%) as on the right (48%); people walk everywhere.
-    "airport": {"stand": 0.06, "stand_right": 0.5, "walk_left": 0.5},
+    # About 15% walk side by side with someone, 0.6 m apart (chance taken off).
+    "airport": {"stand": 0.06, "stand_right": 0.5, "walk_left": 0.5, "pairs": 0.15},
     # The rule "stand right, walk left". Numbers are guesses.
-    "stand right": {"stand": 0.4, "stand_right": 0.9, "walk_left": 1.0},
+    "stand right": {"stand": 0.4, "stand_right": 0.9, "walk_left": 1.0, "pairs": 0.0},
 }
 
 # ---------- Our rules (not from the paper) ----------
@@ -55,6 +58,8 @@ ENTRY_GAP = 0.75                 # free belt needed before the next person steps
 BODY_GAP = 0.55                  # people in the hall are pushed apart below this
 PASS_GAP = 1.5                   # look for a way around when this close
 SIDE_SPEED = 0.5                 # sideways speed when changing file
+PAIR_WAIT = 0.3                  # in the hall, wait when the partner is this far behind (m)
+ENTRY_WAIT = 4.0                 # wait this long for the partner at the belt (s), then go
 
 TIMESTEP = 0.05
 SUBSTEPS = 5
@@ -78,6 +83,9 @@ class Person:
         self.speed = 0.0         # own walking speed; on the belt, relative to it
         self.old_side = None     # the file being left while changing sides
         self.since_change = 99.0
+        self.partner = None      # someone they walk with
+        self.waited = 0.0        # time spent waiting for the partner at the belt
+        self.behind = False      # walks behind the partner for a moment, not beside
 
     @property
     def v_belt(self):
@@ -107,7 +115,7 @@ def rail_rects():
 
 
 class WalkwayScene:
-    def __init__(self, crowd="airport", passing=True):
+    def __init__(self, crowd="airport", passing=True, pairs=True):
         self.passing = passing   # walk around people who are slower
         self.keep_left = crowd == "stand right"            # go back after passing
         self.time = 0.0
@@ -121,8 +129,68 @@ class WalkwayScene:
                 places.append(place)
         for i, (x, y) in enumerate(places):
             self.people.append(Person(i, x, y, CROWDS[crowd]))
+        if pairs:
+            self.make_pairs(round(COUNT * CROWDS[crowd]["pairs"] / 2))
         self.models = {(belt, side): FollowingModel(self.dt, px_per_m=1.0, min_gap_m=MIN_GAP)
                        for belt in range(2) for side in (LEFT, RIGHT)}
+
+    # ---------- People who walk together (our rules, not from the paper) ----------
+    def make_pairs(self, count):
+        """Neighbors in the crowd become pairs: same belt, same speed, side by side."""
+        for p in random.sample(self.people, len(self.people)):
+            free = [q for q in self.people if q is not p and q.belt == p.belt
+                    and not q.partner and math.dist((p.x, p.y), (q.x, q.y)) < 1.2]
+            if count == 0:
+                return
+            if p.partner or not free:
+                continue
+            q = min(free, key=lambda q: math.dist((p.x, p.y), (q.x, q.y)))
+            p.partner, q.partner = q, p
+            q.v_floor, q.stands = p.v_floor, p.stands
+            self.beside_each_other(p, q)
+            count -= 1
+
+    def beside_each_other(self, p, q):
+        p.side, q.side = (LEFT, RIGHT) if p.y < q.y else (RIGHT, LEFT)
+
+    def blocked(self, p):
+        """Is someone much slower close ahead on the same side?"""
+        here = [q for q in self.lane(p.belt, p.side) if q.x > p.x and q is not p.partner]
+        return bool(here) and here[-1].x - p.x < PASS_GAP and here[-1].speed < 0.5 * p.v_belt
+
+    def walk_with_partner(self, p):
+        """Side by side when there is room. If one of the two is blocked by someone
+        slower, that one walks behind the partner until there is room again."""
+        q = p.partner
+        if not p.behind:
+            if not q.behind and self.blocked(p) and not self.blocked(q):
+                p.behind = True
+            return
+        other = [r.x - p.x for r in self.lane(p.belt, -p.side) if r is not p]
+        gap = q.x - p.x
+        if p.side != q.side:                               # get in line behind the partner
+            if gap > 0.8 and not any(-0.8 < x < 0.7 for x in other):
+                self.swap_side(p)
+        elif not any(-0.8 < x < gap + 2.0 for x in other):  # room again: back beside them
+            self.swap_side(p)
+            p.behind = False
+
+    def swap_side(self, p):
+        p.old_side, p.side = p.side, -p.side
+        p.since_change = 0.0
+        self.lane_changes += 1
+
+    def pair_speed(self, p, v):
+        """The one in front waits for the other."""
+        q = p.partner
+        lead = p.x - q.x
+        if q.state == HALL:                                # still to come: go slowly
+            return min(v, 0.4 * p.v_belt)
+        if p.behind or q.state != BELT:
+            return v
+        if q.behind:
+            return min(v, 0.8 * p.v_belt) if lead > 1.2 else v
+        return min(v, max(0.4 * p.v_belt, q.speed - (lead - 0.1))) if lead > 0.1 else v
 
     def step(self):
         for _ in range(SUBSTEPS):
@@ -152,13 +220,21 @@ class WalkwayScene:
         """Whoever is at the opening steps on as soon as their side is free.
         They may start a bit off their side and move over on the belt."""
         for (belt, side) in self.models:
-            waiting = [p for p in self.people if p.state == HALL and p.belt == belt
-                       and p.side == side and BELT_X[0] - p.x < 0.4
-                       and abs(p.y - BELT_Y[belt]) < BELT_WIDTH / 2 - 0.1]
+            waiting = [p for p in self.people if p.belt == belt and p.side == side
+                       and self.at_opening(p)]
             if not self.free_entry(belt, side, ENTRY_GAP):
                 continue
             waiting.sort(key=lambda p: abs(p.y - p.lane_y()))
             for p in waiting:
+                if p.partner and p.partner.state == HALL and p.waited < ENTRY_WAIT:
+                    p.waited += self.dt                    # the two step on together
+                    if self.at_opening(p.partner) and self.free_entry(belt, -side, ENTRY_GAP):
+                        self.beside_each_other(p, p.partner)
+                        for q in (p, p.partner):
+                            q.state = BELT
+                            q.speed = max(0.0, q.speed - BELT_SPEED)
+                        break
+                    continue
                 off_side = abs(p.y - p.lane_y()) > 0.1
                 if off_side and not self.free_entry(belt, -side, BODY_GAP):
                     continue
@@ -166,6 +242,10 @@ class WalkwayScene:
                 p.speed = max(0.0, p.speed - BELT_SPEED)       # now relative to the belt
                 p.old_side = -side if off_side else None       # in both files until in place
                 break
+
+    def at_opening(self, p):
+        return (p.state == HALL and BELT_X[0] - p.x < 0.4
+                and abs(p.y - BELT_Y[p.belt]) < BELT_WIDTH / 2 - 0.1)
 
     def free_entry(self, belt, side, gap):
         lane = self.lane(belt, side)
@@ -180,6 +260,10 @@ class WalkwayScene:
             p.since_change += self.dt
             if p.stands or p.old_side or p.since_change < 1.5:
                 continue
+            if p.partner:
+                if p.partner.state == BELT:
+                    self.walk_with_partner(p)
+                continue
             here = [q for q in self.lane(p.belt, p.side) if q.x > p.x]
             there = [q for q in self.lane(p.belt, -p.side) if q is not p]
             ahead = [q.x - p.x for q in there if q.x >= p.x]
@@ -191,9 +275,7 @@ class WalkwayScene:
             stuck = gap < PASS_GAP and here[-1].speed < 0.5 * p.v_belt
             back_to_left = self.keep_left and p.side == RIGHT and room_ahead > 2.5
             if (stuck and room_ahead > gap + 0.8) or back_to_left:
-                p.old_side, p.side = p.side, -p.side
-                p.since_change = 0.0
-                self.lane_changes += 1
+                self.swap_side(p)
 
     def move_on_belt(self):
         new_speed = {}
@@ -218,6 +300,8 @@ class WalkwayScene:
                     v = min(v, people[i - 1].speed + math.sqrt(2 * 1.0 * room))
                 if not p.stands:
                     v = min(v, p.v_belt)
+                    if p.partner:
+                        v = self.pair_speed(p, v)
                 # In two files at once: use the slower speed.
                 new_speed[p.id] = min(v, new_speed.get(p.id, v))
 
@@ -242,6 +326,8 @@ class WalkwayScene:
                 p.speed += BELT_SPEED                      # back on the floor
                 p.old_side = None
                 p.exit_y = p.y + random.uniform(-4, 4)
+                if p.partner and p.partner.state in (LEAVE, GONE):
+                    p.exit_y = p.partner.exit_y + 0.6 * (1 if p.y > p.partner.y else -1)
                 for model in self.models.values():
                     model.forget(p.id)
 
@@ -277,6 +363,10 @@ class WalkwayScene:
                 if 0 < ahead < 1.5 and abs(qx * uy - qy * ux) < 0.35:
                     q_speed = q.speed + (BELT_SPEED if q.state == BELT else 0)
                     v = min(v, 0.5 * q_speed + max(0.0, ahead - 0.55) / 0.6)
+            if p.partner and p.partner.state == HALL == p.state:
+                # Do not leave the partner behind in the crowd.
+                if self.to_entry(p.partner) - self.to_entry(p) > PAIR_WAIT:
+                    v *= 0.3
             change = 2.5 * self.dt
             p.speed += max(-2 * change, min(change, v - p.speed))
             p.x += ux * min(p.speed * self.dt, dist)
@@ -319,14 +409,16 @@ def main():
     parser.add_argument("--stand-right", action="store_true",
                         help="many people stand on the right, the others walk on the left")
     parser.add_argument("--no-passing", action="store_true", help="following only")
+    parser.add_argument("--no-pairs", action="store_true", help="everybody is alone")
     args = parser.parse_args()
     if args.seed is not None:
         random.seed(args.seed)
 
-    scene = WalkwayScene("stand right" if args.stand_right else "airport", not args.no_passing)
+    scene = WalkwayScene("stand right" if args.stand_right else "airport",
+                         not args.no_passing, not args.no_pairs)
     pygame.display.init()
     screen = pygame.display.set_mode((600, 600))
-    pygame.display.set_caption("Walkway - orange stands, green walks")
+    pygame.display.set_caption("Walkway - orange stands, green walks, blue walks with a partner")
     clock = pygame.time.Clock()
 
     running = True
@@ -346,7 +438,7 @@ def main():
         for rect in rail_rects():
             pygame.draw.rect(screen, (200, 200, 200), rect)
         for p in scene.visible():
-            color = (255, 165, 60) if p.stands else (0, 255, 0)
+            color = (255, 165, 60) if p.stands else (90, 160, 255) if p.partner else (0, 255, 0)
             pygame.draw.circle(screen, color, (p.position.x, p.position.y), p.radius)
         pygame.display.flip()
         clock.tick(20)           # 20 frames x 0.05 s = real time

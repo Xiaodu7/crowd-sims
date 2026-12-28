@@ -26,7 +26,7 @@ from pygame.math import Vector2
 # Added at the end of the path: py/queue.py must not hide Python's own queue.
 sys.path.append(str(Path(__file__).resolve().parents[2] / "py"))
 
-from airplane import (AISLE_X, BRAKE_S, EXIT_Y, EXITED, EXITING, MIN_GAP_M,  # noqa: E402
+from airplane import (AISLE_X, BRAKE_S, DOOR_Y, EXIT_Y, EXITED, EXITING, MIN_GAP_M,  # noqa: E402
                       PX_PER_M, SIDE_SPEED_M, TIMESTEP, AirplaneScene, move_toward)
 
 STATE_NAMES = ("gap", "own_speed", "leader_speed", "v_pref")
@@ -169,6 +169,8 @@ class LearnedScene(TeacherScene):
             if leader_y is not None and new_y > leader_y - MIN_GAP_M * PX_PER_M:
                 new_y = max(y, leader_y - MIN_GAP_M * PX_PER_M)      # no overlap
                 self.stopped_by_limit += v > 0.05 * PX_PER_M
+            elif leader_y is None and not self.door_open():
+                new_y = min(new_y, DOOR_Y)
             agent.velocity = Vector2(0, (new_y - y) / self.dt)
             agent.position.y = leader_y = new_y
 

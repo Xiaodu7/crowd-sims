@@ -1,6 +1,6 @@
 """Space-time plot of the airplane aisle: original, following, and following with luggage.
 
-python py/plot_airplane.py                  # first 360 simulated seconds
+python py/plot_airplane.py                  # first 450 simulated seconds
 python py/plot_airplane.py --max-time 120
 """
 import argparse
@@ -10,7 +10,7 @@ import matplotlib
 matplotlib.use("Agg")            # save to a file, no window
 import matplotlib.pyplot as plt
 
-from airplane import AirplaneScene, EXITING, EXITED, EXIT_Y, PX_PER_M
+from airplane import AirplaneScene, DOOR_OPENS_S, EXITING, EXITED, EXIT_Y, PX_PER_M
 
 
 def simulate(name, model, luggage, seed, max_time):
@@ -45,8 +45,9 @@ def simulate(name, model, luggage, seed, max_time):
             print(f"  {name}: {scene.time:.0f} s simulated")
 
     out = sum(a.state == EXITED for a in scene.agents)
+    since_open = scene.time - (DOOR_OPENS_S if luggage else 0)
     print(f"{name}: {out}/{len(scene.agents)} out after {scene.time:.0f} s "
-          f"({60 * out / scene.time:.0f} per minute), "
+          f"({60 * out / since_open:.0f} per minute after the door opened), "
           f"min distance {min_dist:.2f} m, backward moves {backward}")
     return times, places, speeds
 
@@ -54,7 +55,7 @@ def simulate(name, model, luggage, seed, max_time):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--max-time", type=float, default=360)
+    parser.add_argument("--max-time", type=float, default=450)
     parser.add_argument("--out", default="airplane_compare.png")
     args = parser.parse_args()
 

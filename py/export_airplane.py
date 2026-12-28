@@ -31,7 +31,7 @@ def export(name, luggage):
     while scene.time < MAX_TIME:
         scene.step()
         for agent in scene.agents:
-            if scene.taking_luggage(agent):
+            if agent.suitcase and scene.taking_luggage(agent):
                 bags.setdefault(agent.id, [len(frames), 0])[1] = len(frames) + 1
         frames.append(capture())
         if not frames[-1]:

@@ -43,11 +43,13 @@ WALK_SPEED_M = (0.8, 1.3)        # preferred aisle speed, random per person
 SIDE_SPEED_M = 0.6               # sideways speed between the seats
 EXIT_SPEED_M = 1.3               # speed after leaving the cabin
 STAND_UP_S = (0.0, 6.0)          # delay before a person is ready
-# Luggage: both numbers are guesses. With them about 19 people per minute leave,
-# close to real flights: 15-17 on average (Wald et al. 2014), and 18-29 in the
-# first minute (middle half of 186 flights, Schultz 2018).
-LUGGAGE_CHANCE = 0.7             # share of people with a bag in the overhead bin
-LUGGAGE_S = (1.0, 6.0)           # time to take it down, standing in the aisle
+# Luggage. The aisle delay was measured on real flights (62 passengers, Wald,
+# Harmon & Klabjan): the time from leaving the seat until the person has their
+# things and starts to walk.
+AISLE_DELAY_S = (5.3, 1.3)       # mean, standard deviation
+SUITCASE_CHANCE = 0.7            # share with a suitcase, only for the picture (a guess)
+DOOR_OPENS_S = 20.0              # until then people fill the aisle and take their bags
+DOOR_Y = 440                     # the first person waits here until the door opens
 CLEAR_BEHIND_M = 0.7             # free aisle needed behind the row
 CLEAR_AHEAD_M = 0.5              # free aisle needed ahead of the row
 CLOSE_GAP_M = 0.6                # walk up to this distance in the queue
@@ -198,7 +200,8 @@ class AirplaneScene:
         for agent in self.agents:
             agent.v_pref = random.uniform(*WALK_SPEED_M) * PX_PER_M
             agent.ready_time = random.uniform(*STAND_UP_S)
-            agent.luggage = 0.0  # seconds still needed for the overhead bag
+            agent.luggage = 0.0  # seconds still needed to collect their things
+            agent.suitcase = False
             # Small body sway (visual only, not part of the paper)
             agent.sway_phase = random.uniform(0, 2 * math.pi)
             agent.sway_speed = random.uniform(1.0, 2.0)
@@ -207,8 +210,9 @@ class AirplaneScene:
             agent.polite = random.random() < POLITE_CHANCE
         if self.luggage:
             for agent in self.agents:
-                if random.random() < LUGGAGE_CHANCE:
-                    agent.luggage = random.uniform(*LUGGAGE_S)
+                step_in = AISLE_SEAT_PX / PX_PER_M / SIDE_SPEED_M  # part of the delay
+                agent.luggage = max(0.0, random.gauss(*AISLE_DELAY_S) - step_in)
+                agent.suitcase = random.random() < SUITCASE_CHANCE
 
     def step_following(self):
         for _ in range(SUBSTEPS):
@@ -227,6 +231,9 @@ class AirplaneScene:
         t = self.time * agent.sway_speed + agent.sway_phase
         sway = Vector2(math.sin(t), 0.3 * math.sin(1.7 * t))
         return agent.position + sway * agent.sway_size
+
+    def door_open(self):
+        return not self.luggage or self.time >= DOOR_OPENS_S
 
     def taking_luggage(self, agent):
         return agent.state == EXITING and agent.in_aisle and agent.luggage > 0
@@ -347,6 +354,8 @@ class AirplaneScene:
             new_y = y + v * self.dt
             if leader_y is not None:                  # no overlap
                 new_y = min(new_y, leader_y - MIN_GAP_M * PX_PER_M)
+            elif not self.door_open():                # the first person waits
+                new_y = min(new_y, DOOR_Y)
             new_y = max(new_y, y)                     # never walk backward
             agent.velocity = Vector2(0, (new_y - y) / self.dt)
             agent.position.y = new_y
@@ -419,7 +428,8 @@ def main():
         scene.step()
         if scene.done() and not finished:
             finished = True
-            print(f"Everyone is out after {scene.time:.0f} simulated seconds")
+            opened = DOOR_OPENS_S if scene.luggage and args.model == "following" else 0
+            print(f"Everyone is out {scene.time - opened:.0f} s after the door opened")
         scene.draw(screen)
         pygame.display.flip()
         clock.tick(20)

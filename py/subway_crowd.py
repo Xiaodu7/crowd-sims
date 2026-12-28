@@ -46,17 +46,19 @@ CROWDS = {
 }
 
 # ---------- Our rules (not from the paper) ----------
-PUSH_SPEED = 0.35 * UNITS_PER_M  # people who push keep pressing forward when blocked
+# Adjusted on half of the entrance runs: PUSH_SPEED and KEEP_ORDER for people who push.
+PUSH_SPEED = 0.45 * UNITS_PER_M  # people who push keep pressing forward when blocked
 CREEP_SPEED = 0.15 * UNITS_PER_M  # the others only shuffle along with the crowd
 ACCEL_S = 0.25                   # time to change speed or direction
 DOOR_SPEED = 0.7 * UNITS_PER_M   # people step carefully over the gap to the train
-PERSONAL_GAP = 2.7               # center distance people try to keep (0.43 m)
+PERSONAL_GAP = 2.7               # center distance people try to keep (0.43 m); at the
+                                 # door everyone keeps their measured gap instead (CROWDS)
 FRONT_ROW = DOOR_X - 3.5         # the first people stand this close to the train
 SIDEWAYS = 1.3                   # above 1: rather behind others than beside the door
 GET_OFF_DELAY_S = (0.1, 4.0)     # not everyone stands ready at the door
 # Real people rarely overtake on the way to a gate (6% of pairs, 11% in a hurry).
 # So nobody gets ahead of a person who is closer to the door and within this range (m).
-KEEP_ORDER = {False: 1.6, True: 1.0}     # does not push / pushes
+KEEP_ORDER = {False: 1.6, True: 0.7}     # does not push / pushes
 KEEP_BEHIND = 0.24               # stay at least this much farther from the door (m)
 AT_DOOR = 0.8 * UNITS_PER_M      # this close to the opening nobody waits any more
 START_DELAY_S = (0.1, 0.8)       # people watch the door and start quickly
@@ -183,6 +185,7 @@ class CrowdSubwayScene(SubwayScene):
     def free_distance(self, p, ux, uy, v0, others):
         """How far p can walk in direction (ux, uy) before touching someone."""
         free = LOOK_AHEAD
+        personal = p.gap if p.boarding and p.state == THROUGH else PERSONAL_GAP
         for q, dx, dy in others:
             # Motion of p seen from q, who keeps walking as now.
             wx, wy = ux * v0 - q.vx, uy * v0 - q.vy
@@ -190,7 +193,7 @@ class CrowdSubwayScene(SubwayScene):
             if along <= 0:
                 continue
             speed2 = wx * wx + wy * wy
-            gap2 = dx * dx + dy * dy - PERSONAL_GAP ** 2
+            gap2 = dx * dx + dy * dy - personal ** 2
             if gap2 <= 0:
                 return 0.0
             root = along * along - speed2 * gap2

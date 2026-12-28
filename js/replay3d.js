@@ -36,6 +36,14 @@ const restartButton = $('restart');
 const speedSelect = $('speed');
 const timeline = $('timeline');
 const statusText = $('status');
+
+// Made here and not in the page, so an older page in the browser cache still works.
+const doorButton = $('view-door') ?? document.createElement('button');
+doorButton.id = 'view-door';
+doorButton.type = 'button';
+doorButton.textContent = 'Door view';
+doorButton.hidden = true;
+$('view-top').after(doorButton);
 const params = new URLSearchParams(window.location.search);
 
 // ---------- renderer, scene, camera ----------
@@ -65,6 +73,7 @@ window.addEventListener('resize', () => {
 // Everything that belongs to one loaded replay lives in this group.
 let train = null;       // { group, panels } when the replay has a moving train
 let belts = [];         // moving belts, when the replay has them
+let cabinDoor = null;   // { panel, x, z, length } when the airplane has a door that opens
 let environment = new THREE.Group();
 scene.add(environment);
 
@@ -140,6 +149,39 @@ function updateTrain() {
   for (const { panel, closedZ, slide } of train.panels) panel.position.z = closedZ + open * slide;
 }
 
+// Airplane door: it moves out a little and then slides along the outside of the
+// cabin. replay.door = { rect: [x, y, w, h], open: [first frame, last frame] }
+const DOOR_OUT = 1.3;
+function buildCabinDoor() {
+  const [x, y, w, h] = replay.door.rect;
+  const [x0, z0] = toWorld(replay, x, y);
+  const [x1, z1] = toWorld(replay, x + w, y + h);
+  const panel = new THREE.Mesh(
+    new THREE.BoxGeometry(Math.max(x1 - x0, 0.4) * 0.8, WALL_HEIGHT * 0.95, z1 - z0), doorMaterial);
+  panel.castShadow = true;
+  environment.add(panel);
+  return { panel, x: (x0 + x1) / 2, z: (z0 + z1) / 2, length: z1 - z0 };
+}
+
+function updateCabinDoor() {
+  if (!cabinDoor) return;
+  const [first, last] = replay.door.open;
+  const t = Math.max(0, Math.min(1, (framePosition - first) / (last - first)));
+  const out = Math.min(1, t / 0.3);                   // first 30%: move out
+  const along = Math.max(0, (t - 0.3) / 0.7);         // then slide to the side
+  cabinDoor.panel.position.set(
+    cabinDoor.x + DOOR_OUT * out, WALL_HEIGHT * 0.475, cabinDoor.z - cabinDoor.length * along);
+}
+
+// Text for the status line, for example "door opens in 12 s".
+function doorText() {
+  if (!replay.door) return '';
+  const [first, last] = replay.door.open;
+  if (framePosition >= last) return ' · door open';
+  if (framePosition >= first) return ' · door opening';
+  return ` · door opens in ${Math.ceil((first - framePosition) / (replay.fps ?? 20))} s`;
+}
+
 // Moving belts: a dark strip with thin lines that travel in +x.
 const beltMaterial = new THREE.MeshStandardMaterial({ color: 0x3b3f46, roughness: 0.9 });
 const beltLineMaterial = new THREE.MeshStandardMaterial({ color: 0x8b929c, roughness: 0.9 });
@@ -178,6 +220,8 @@ function buildEnvironment(bounds) {
   scene.add(environment);
   train = null;
   belts = replay.belts ? buildBelts() : [];
+  cabinDoor = replay.door ? buildCabinDoor() : null;
+  doorButton.hidden = !cabinDoor;                     // only scenes with a door need it
 
   const cx = (bounds.minX + bounds.maxX) / 2;
   const cz = (bounds.minZ + bounds.maxZ) / 2;
@@ -253,7 +297,11 @@ function setView(name, bounds = lastBounds) {
   const cz = (bounds.minZ + bounds.maxZ) / 2;
   const span = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ, 20);
   controls.target.set(cx, 0, cz);
-  if (name === 'top') {
+  if (name === 'door' && cabinDoor) {
+    // Outside the cabin, close to the door, looking back into the aisle.
+    controls.target.set(cabinDoor.x - 6, 1, cabinDoor.z - 5);
+    camera.position.set(cabinDoor.x + 13, 14, cabinDoor.z + 14);
+  } else if (name === 'top') {
     camera.position.set(cx, span * 1.25, cz + 0.01);
   } else {
     // Behind and above the back of the cabin, looking toward the exit.
@@ -525,6 +573,7 @@ restartButton.addEventListener('click', () => {
 timeline.addEventListener('input', () => { framePosition = Number(timeline.value); });
 $('view-overview').addEventListener('click', () => setView('overview'));
 $('view-top').addEventListener('click', () => setView('top'));
+doorButton.addEventListener('click', () => setView('door'));
 
 // ---------- main loop ----------
 const clock = new THREE.Clock();
@@ -541,6 +590,7 @@ function animate() {
       timeline.value = Math.floor(framePosition);
     }
     updateTrain();
+    updateCabinDoor();
     updateBelts();
     updatePeople(dt);
     const frame = Math.max(0, Math.floor(framePosition));
@@ -549,6 +599,7 @@ function animate() {
       `${replay.scene}${replay.layout ? ` · ${layoutName(replay.layout)} seating` : ''} · ` +
       `${replay.agent_count ?? tracks.agentCount} agents · ${remaining} remaining · ` +
       (framePosition < 0 ? 'getting ready' : `frame ${frame + 1}/${tracks.frameCount}`) +
+      doorText() +
       (statusText.dataset.note ? ` · ${statusText.dataset.note}` : '');
   }
   controls.update();

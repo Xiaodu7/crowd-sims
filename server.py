@@ -4,7 +4,14 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 PORT = 1337
 
-Handler = SimpleHTTPRequestHandler
+
+class Handler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        # The browser must ask for the newest version of every file.
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+
 Handler.extensions_map.update({
         '': 'application/octet-stream',
         '.manifest': 'text/cache-manifest',

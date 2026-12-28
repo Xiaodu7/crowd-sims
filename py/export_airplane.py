@@ -9,7 +9,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.append(str(REPO / "imitation"))
 
-from airplane import AirplaneScene, SCREEN_WIDTH, SCREEN_HEIGHT, TIMESTEP
+from airplane import (AirplaneScene, DOOR_MOVES_S, DOOR_OPENS_S, DOOR_RECT,
+                      SCREEN_HEIGHT, SCREEN_WIDTH, TIMESTEP)
 from replay_export import capture_frame, write_web_replay
 
 SEED = 1
@@ -50,6 +51,10 @@ def export(name, luggage):
     }
     if bags:
         replay["luggage"] = bags
+        # Fully open when the first person may leave (see js/replay3d.js).
+        opened = round(DOOR_OPENS_S / TIMESTEP)
+        replay["door"] = {"rect": DOOR_RECT,
+                          "open": [opened - round(DOOR_MOVES_S / TIMESTEP), opened]}
     print("Saved", write_web_replay(replay, REPO), "frames:", len(frames))
 
 

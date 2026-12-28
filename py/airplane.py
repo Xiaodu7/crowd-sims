@@ -49,6 +49,8 @@ STAND_UP_S = (0.0, 6.0)          # delay before a person is ready
 AISLE_DELAY_S = (5.3, 1.3)       # mean, standard deviation
 SUITCASE_CHANCE = 0.7            # share with a suitcase, only for the picture (a guess)
 DOOR_OPENS_S = 20.0              # until then people fill the aisle and take their bags
+DOOR_MOVES_S = 2.0               # the door needs this long to open (only drawn)
+DOOR_RECT = [340, 450, 4, 28]    # the door in the cabin wall: x, y, width, height
 DOOR_Y = 440                     # the first person waits here until the door opens
 CLEAR_BEHIND_M = 0.7             # free aisle needed behind the row
 CLEAR_AHEAD_M = 0.5              # free aisle needed ahead of the row
@@ -396,6 +398,8 @@ class AirplaneScene:
         screen.fill((30, 30, 30))
         for wall in self.walls:
             pygame.draw.rect(screen, (200, 200, 200), wall.rect)
+        if self.model == "following" and not self.door_open():
+            pygame.draw.rect(screen, (200, 85, 61), DOOR_RECT)
         for agent in self.agents:
             pos = self.display_position(agent)
             center = (int(pos.x), int(pos.y))

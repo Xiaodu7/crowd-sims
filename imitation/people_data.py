@@ -38,17 +38,32 @@ def along_path(x, y):
         half + STRAIGHT / 2 - y)
 
 
+def path_xy(place):
+    """The other way round: x, y (m) of a position along the middle of the path.
+
+    The middle of the oval is (0, 0).
+    """
+    s, half = np.asarray(place) % AROUND, STRAIGHT + np.pi * CURVE
+    back = s >= half                                   # second half: same shape, turned around
+    s = np.where(back, s - half, s)
+    angle = np.maximum(s - STRAIGHT, 0) / CURVE
+    x = CURVE * np.cos(angle)
+    y = np.minimum(s, STRAIGHT) - STRAIGHT / 2 + CURVE * np.sin(angle)
+    return np.where(back, -x, x), np.where(back, -y, y)
+
+
 def read_run(text, side, name):
     rows = np.loadtxt(text, comments="#")
     ids = np.unique(rows[:, 0])
     tracks = [rows[rows[:, 0] == i] for i in ids]
     frames = np.arange(max(t[0, 1] for t in tracks), min(t[-1, 1] for t in tracks) + 1)
     cx, cy = CENTERS[side]
-    place = np.stack([np.unwrap(along_path(np.interp(frames, t[:, 1], t[:, 2]) - cx,
-                                           np.interp(frames, t[:, 1], t[:, 3]) - cy),
-                                period=AROUND) for t in tracks], axis=1)
+    x = np.stack([np.interp(frames, t[:, 1], t[:, 2]) - cx for t in tracks], axis=1)
+    y = np.stack([np.interp(frames, t[:, 1], t[:, 3]) - cy for t in tracks], axis=1)
+    place = np.unwrap(along_path(x, y), period=AROUND, axis=0)
+    way = 1                                            # 1 = counterclockwise, seen from above
     if place[-1].mean() < place[0].mean():             # walked the other way round
-        place = -place
+        place, way = -place, -1
     place = gaussian_filter1d(place, SMOOTH_S / FRAME, axis=0, mode="nearest")
     order = np.argsort(place[0] % AROUND)
     leader = np.empty(len(ids), int)
@@ -57,7 +72,7 @@ def read_run(text, side, name):
     gap -= np.floor(gap[0] / AROUND) * AROUND
     return {"name": name, "people": [int(t[0, 5]) for t in tracks], "leader": leader,
             "place": place, "gap": gap, "speed": np.gradient(place, FRAME, axis=0),
-            "test": name in TEST_RUNS}
+            "x": x, "y": y, "way": way, "test": name in TEST_RUNS}
 
 
 def load_runs():

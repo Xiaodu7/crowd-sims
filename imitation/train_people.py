@@ -102,12 +102,13 @@ def train(runs, epochs, seed, fill=True):
 
 
 # ---------- Walking on the oval without help ----------
-def walk_network(run, policy, seconds=100):
-    """Everyone starts at their real place, standing still."""
-    place, wrap = run["place"][EDGE].copy(), None
+def walk_network(run, policy, seconds=100, real_speeds=False):
+    """Everyone starts at their real place, standing still or with their real speed."""
+    place = run["place"][EDGE].copy()
     leader = run["leader"]
     wrap = run["gap"][EDGE] - (place[leader] - place)
-    speed, places, speeds = np.zeros(len(place)), [], []
+    speed = run["speed"][EDGE].copy() if real_speeds else np.zeros(len(place))
+    places, speeds = [], []
     for _ in range(round(seconds / FRAME)):
         gap = place[leader] + wrap - place
         speed = np.maximum(speed + policy(see(gap, speed, speed[leader], run["v_pref"])) * FRAME, 0)

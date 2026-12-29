@@ -169,3 +169,14 @@ supported. The browser checks start their own local HTTP server.
 - `imitation/collect_data.py`: expert trajectory collection
 - `imitation/train_bc.py`: policy training
 - `imitation/inference.py`: trained-policy playback
+
+## Data from real people
+
+The real people in `data/replays/oval-*.json` come from: S. Paetzke, M. Beermann,
+M. Chraibi, A. Seyfried, A. Sieben, "Gender Composition in Single-File
+Experiments", Forschungszentrum Jülich, <https://doi.org/10.34735/ped.2021.5>,
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Changes: positions smoothed over 0.3 s, cut to 100 s, changed from 25 to 20
+frames per second, and scaled for the viewer (`imitation/export_oval.py`). The
+second oval in each file is our network, not the experiment.

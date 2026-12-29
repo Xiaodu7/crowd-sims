@@ -46,6 +46,18 @@ doorButton.hidden = true;
 $('view-top').after(doorButton);
 const params = new URLSearchParams(window.location.search);
 
+// Credit for the Juelich data. CC BY 4.0 asks for the source, the licence and the changes.
+const credit = document.createElement('p');
+credit.id = 'credit';
+credit.hidden = true;
+credit.style.cssText = 'position:fixed;right:70px;bottom:12px;max-width:calc(100vw - 430px);margin:0;padding:0.35rem 0.7rem;' +
+  'border-radius:8px;background:rgba(255,255,255,0.85);color:#333;font-size:13px';
+credit.innerHTML = 'Real people: ' +
+  '<a href="https://doi.org/10.34735/ped.2021.5" target="_blank" rel="noopener">Paetzke et al., Forschungszentrum Jülich</a>, ' +
+  '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. ' +
+  'Changed: smoothed, cut to 100 s, 20 frames per second.';
+document.body.append(credit);
+
 // ---------- renderer, scene, camera ----------
 // Colours, floor, lights and the frame-rate label come from theme.js,
 // the same as in every live scene.
@@ -73,6 +85,7 @@ window.addEventListener('resize', () => {
 // Everything that belongs to one loaded replay lives in this group.
 let train = null;       // { group, panels } when the replay has a moving train
 let belts = [];         // moving belts, when the replay has them
+let ovals = [];         // ovals on the floor, when the replay has them
 let cabinDoor = null;   // { panel, x, z, length } when the airplane has a door that opens
 let environment = new THREE.Group();
 scene.add(environment);
@@ -213,6 +226,77 @@ function updateBelts() {
   for (const { lines } of belts) lines.position.x = moved % BELT_LINE_GAP;
 }
 
+// Ovals side by side (Juelich experiment). In the middle of each one stands who
+// walks there and how fast they are on average at this moment.
+// replay.ovals = [{ label, center, straight, radius, width, way, ids: [first, last], speed }]
+const ovalMaterial = new THREE.MeshStandardMaterial({ color: 0x566072, roughness: 1 });
+
+function stadium(PathType, half, radius) {
+  const path = new PathType();
+  path.absarc(0, half, radius, 0, Math.PI, false);
+  path.absarc(0, -half, radius, Math.PI, 2 * Math.PI, false);
+  path.closePath();
+  return path;
+}
+
+function buildOvals() {
+  return replay.ovals.map((info) => {
+    const [x, z] = toWorld(replay, ...info.center);
+    const half = info.straight / 2 / PX_PER_UNIT;
+    const radius = info.radius / PX_PER_UNIT;
+    const width = info.width / PX_PER_UNIT;
+    const shape = stadium(THREE.Shape, half, radius + width / 2);
+    shape.holes.push(stadium(THREE.Path, half, radius - width / 2));
+    const floor = new THREE.Mesh(new THREE.ShapeGeometry(shape, 48), ovalMaterial);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(x, 0.1, z);
+    floor.receiveShadow = true;
+    environment.add(floor);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 8;
+    const size = 2 * radius - width - 1;
+    const text = new THREE.Mesh(new THREE.PlaneGeometry(size, size / 2),
+      new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false }));
+    text.rotation.x = -Math.PI / 2;
+    text.position.set(x, 0.12, z);
+    environment.add(text);
+    return { info, x, z, half, canvas, texture, shown: null };
+  });
+}
+
+function updateOvals() {
+  for (const oval of ovals) {
+    const { info, canvas, texture } = oval;
+    const second = Math.floor(Math.max(0, framePosition) / replay.fps);
+    const speed = info.speed[Math.min(second, info.speed.length - 1)].toFixed(2);
+    if (speed === oval.shown) continue;
+    oval.shown = speed;
+    const pen = canvas.getContext('2d');
+    pen.clearRect(0, 0, canvas.width, canvas.height);
+    pen.fillStyle = '#ffffff';
+    pen.textAlign = 'center';
+    pen.font = '600 84px system-ui, sans-serif';
+    pen.fillText(info.label, 256, 110);
+    pen.font = '64px system-ui, sans-serif';
+    pen.fillText(`${speed} m/s`, 256, 205);
+    texture.needsUpdate = true;
+  }
+}
+
+// The direction of the path at (x, z). People look there, also when they stand.
+function ovalHeading(id, x, z) {
+  const oval = ovals.find(({ info }) => id >= info.ids[0] && id <= info.ids[1]);
+  const dx = x - oval.x;
+  const dz = z - oval.z;
+  const fromMiddle = dz - Math.max(-oval.half, Math.min(oval.half, dz)); // 0 on the straight parts
+  return Math.atan2(fromMiddle * oval.info.way, -dx * oval.info.way);
+}
+
 function buildEnvironment(bounds) {
   scene.remove(environment);
   environment.traverse((child) => { if (child.geometry) child.geometry.dispose(); });
@@ -220,6 +304,8 @@ function buildEnvironment(bounds) {
   scene.add(environment);
   train = null;
   belts = replay.belts ? buildBelts() : [];
+  ovals = replay.ovals ? buildOvals() : [];
+  credit.hidden = !ovals.length;
   cabinDoor = replay.door ? buildCabinDoor() : null;
   doorButton.hidden = !cabinDoor;                     // only scenes with a door need it
 
@@ -303,6 +389,10 @@ function setView(name, bounds = lastBounds) {
     camera.position.set(cabinDoor.x + 13, 14, cabinDoor.z + 14);
   } else if (name === 'top') {
     camera.position.set(cx, span * 1.25, cz + 0.01);
+  } else if (ovals.length) {
+    // From the front, so that left and right are the same as in the top view.
+    controls.target.set(cx, 0, cz - span * 0.06);      // leave room for the panel at the top
+    camera.position.set(cx, span * 0.95, cz + span * 0.6);
   } else {
     // Behind and above the back of the cabin, looking toward the exit.
     camera.position.set(cx - span * 0.35, span * 0.55, bounds.minZ - span * 0.35);
@@ -350,7 +440,9 @@ async function buildPeople() {
   preRoll = 0;
 
   for (let a = 0; a < tracks.agentCount; a++) {
-    const person = makeCharacter(tracks.ids[a]);
+    // On the ovals the same person looks the same on both sides.
+    const look = replay.ovals ? tracks.ids[a] % replay.agent_count : tracks.ids[a];
+    const person = makeCharacter(look);
     environment.add(person.root);
     let standStart = -Infinity;
     let standEnd = -Infinity;
@@ -435,7 +527,9 @@ function updatePeople(dt) {
         ['airplane-following', 'airplane-luggage', 'airplane-learned-following', 'airplane-learned-people'].includes(replay.scene);
       const standingInQueue = !moving && replay.scene === 'queue-following';
       const standingOnBelt = !moving && onBelt;
-      if (moving || standingOnBelt || standingInCabin || standingInQueue || standingInSubway) {
+      if (ovals.length) {
+        p.heading = ovalHeading(tracks.ids[a], position[0], position[1]);
+      } else if (moving || standingOnBelt || standingInCabin || standingInQueue || standingInSubway) {
         let target = Math.atan2(vx, vz);          // face where they walk
         if (standingOnBelt) target = Math.PI / 2;  // face the end of the belt (+x)
         if (standingInQueue) target = Math.PI / 2; // face the counter (+x)
@@ -458,7 +552,8 @@ function updatePeople(dt) {
     }
     p.person.root.rotation.y = p.heading;
 
-    const targetWalk = speed > MOVING_THRESHOLD ? 1 : 0;
+    // On a full oval people move forward in very small steps.
+    const targetWalk = speed > (ovals.length ? 0.1 : MOVING_THRESHOLD) ? 1 : 0;
     p.walkWeight += (targetWalk - p.walkWeight) * Math.min(1, 6 * dt);
     p.person.update(playing ? dt : 0, sit, p.walkWeight, speed, reach);
   }
@@ -592,12 +687,15 @@ function animate() {
     updateTrain();
     updateCabinDoor();
     updateBelts();
+    updateOvals();
     updatePeople(dt);
     const frame = Math.max(0, Math.floor(framePosition));
     const remaining = replay.frames[frame]?.length ?? 0;
+    const who = replay.ovals ? `${replay.agent_count} people on each oval`
+      : `${replay.agent_count ?? tracks.agentCount} agents · ${remaining} remaining`;
     statusText.textContent =
       `${replay.scene}${replay.layout ? ` · ${layoutName(replay.layout)} seating` : ''} · ` +
-      `${replay.agent_count ?? tracks.agentCount} agents · ${remaining} remaining · ` +
+      `${who} · ` +
       (framePosition < 0 ? 'getting ready' : `frame ${frame + 1}/${tracks.frameCount}`) +
       doorText() +
       (statusText.dataset.note ? ` · ${statusText.dataset.note}` : '');

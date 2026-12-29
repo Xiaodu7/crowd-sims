@@ -82,6 +82,42 @@
       "frames": 8482
     },
     {
+      "scene": "oval",
+      "count": 8,
+      "file": "oval-8.json",
+      "frames": 2000
+    },
+    {
+      "scene": "oval",
+      "count": 16,
+      "file": "oval-16.json",
+      "frames": 2000
+    },
+    {
+      "scene": "oval",
+      "count": 20,
+      "file": "oval-20.json",
+      "frames": 2000
+    },
+    {
+      "scene": "oval",
+      "count": 24,
+      "file": "oval-24.json",
+      "frames": 2000
+    },
+    {
+      "scene": "oval",
+      "count": 32,
+      "file": "oval-32.json",
+      "frames": 2000
+    },
+    {
+      "scene": "oval",
+      "count": 40,
+      "file": "oval-40.json",
+      "frames": 2000
+    },
+    {
       "scene": "queue",
       "count": 3,
       "file": "queue-3.json",

@@ -55,7 +55,7 @@ credit.style.cssText = 'position:fixed;right:70px;bottom:12px;max-width:calc(100
 credit.innerHTML = 'Real people: ' +
   '<a href="https://doi.org/10.34735/ped.2021.5" target="_blank" rel="noopener">Paetzke et al., Forschungszentrum Jülich</a>, ' +
   '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. ' +
-  'Changed: smoothed, cut to 100 s, 20 frames per second.';
+  'Changed: positions smoothed, 100 s, 20 frames per second.<span id="credit-video"> Video cut out, straightened, brighter, no sound.</span>';
 document.body.append(credit);
 
 // ---------- renderer, scene, camera ----------
@@ -86,6 +86,7 @@ window.addEventListener('resize', () => {
 let train = null;       // { group, panels } when the replay has a moving train
 let belts = [];         // moving belts, when the replay has them
 let ovals = [];         // ovals on the floor, when the replay has them
+let film = null;        // { video, url, floor } when the replay has the original video
 let cabinDoor = null;   // { panel, x, z, length } when the airplane has a door that opens
 let environment = new THREE.Group();
 scene.add(environment);
@@ -239,6 +240,34 @@ function stadium(PathType, half, radius) {
   return path;
 }
 
+// Text that lies on the floor. draw(lines) changes it.
+function floorText(x, z, size) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  const text = new THREE.Mesh(new THREE.PlaneGeometry(size, size / 2),
+    new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false }));
+  text.rotation.x = -Math.PI / 2;
+  text.position.set(x, 0.14, z);
+  environment.add(text);
+  return (title, below) => {
+    const pen = canvas.getContext('2d');
+    pen.clearRect(0, 0, canvas.width, canvas.height);
+    pen.fillStyle = '#ffffff';
+    pen.textAlign = 'center';
+    pen.shadowColor = 'rgba(0, 0, 0, 0.8)';           // readable on the video too
+    pen.shadowBlur = 10;
+    pen.font = '600 76px system-ui, sans-serif';
+    pen.fillText(title, 256, 110, 500);
+    pen.font = '64px system-ui, sans-serif';
+    pen.fillText(below, 256, 205, 500);
+    texture.needsUpdate = true;
+  };
+}
+
 function buildOvals() {
   return replay.ovals.map((info) => {
     const [x, z] = toWorld(replay, ...info.center);
@@ -253,39 +282,77 @@ function buildOvals() {
     floor.receiveShadow = true;
     environment.add(floor);
 
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 256;
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 8;
-    const size = 2 * radius - width - 1;
-    const text = new THREE.Mesh(new THREE.PlaneGeometry(size, size / 2),
-      new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false }));
-    text.rotation.x = -Math.PI / 2;
-    text.position.set(x, 0.12, z);
-    environment.add(text);
-    return { info, x, z, half, canvas, texture, shown: null };
+    return { info, x, z, half, draw: floorText(x, z, 2 * radius - width - 1), shown: null };
   });
 }
 
 function updateOvals() {
   for (const oval of ovals) {
-    const { info, canvas, texture } = oval;
+    const { info } = oval;
     const second = Math.floor(Math.max(0, framePosition) / replay.fps);
     const speed = info.speed[Math.min(second, info.speed.length - 1)].toFixed(2);
     if (speed === oval.shown) continue;
     oval.shown = speed;
-    const pen = canvas.getContext('2d');
-    pen.clearRect(0, 0, canvas.width, canvas.height);
-    pen.fillStyle = '#ffffff';
-    pen.textAlign = 'center';
-    pen.font = '600 84px system-ui, sans-serif';
-    pen.fillText(info.label, 256, 110);
-    pen.font = '64px system-ui, sans-serif';
-    pen.fillText(`${speed} m/s`, 256, 205);
-    texture.needsUpdate = true;
+    oval.draw(info.label, `${speed} m/s`);
   }
+}
+
+// The original video lies on the floor next to the ovals, seen from above and
+// at the same size. replay.video = { file, label, rect: [x, y, w, h] }
+function removeFilm() {
+  if (!film) return;
+  film.video.pause();
+  film.video.removeAttribute('src');
+  film.floor.material.map.dispose();
+  if (film.url) URL.revokeObjectURL(film.url);
+  film = null;
+}
+
+function buildFilm() {
+  const [x, y, w, h] = replay.video.rect;
+  const [x0, z0] = toWorld(replay, x, y);
+  const [x1, z1] = toWorld(replay, x + w, y + h);
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  const map = new THREE.VideoTexture(video);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0),
+    new THREE.MeshBasicMaterial({ map, toneMapped: false }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set((x0 + x1) / 2, 0.1, (z0 + z1) / 2);
+  floor.visible = false;                              // until the video is here
+  environment.add(floor);
+  const draw = floorText((x0 + x1) / 2, (z0 + z1) / 2, 8);
+  draw(replay.video.label, 'loading…');
+  const mine = { video, floor, url: null };
+  // Load the whole file first: python server.py cannot jump inside a video.
+  fetch(`../data/${replay.video.file}`)
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.blob();
+    })
+    .then((blob) => {
+      if (film !== mine) return;                      // another replay was chosen
+      video.addEventListener('loadeddata', () => { floor.visible = true; draw(replay.video.label, ''); }, { once: true });
+      video.addEventListener('seeked', () => { map.needsUpdate = true; });
+      mine.url = URL.createObjectURL(blob);
+      video.src = mine.url;
+    })
+    .catch((error) => { console.error(error); draw(replay.video.label, 'not available'); });
+  return mine;
+}
+
+// Keep the video at the same moment as the people.
+function updateFilm() {
+  if (!film || film.video.readyState < 2) return;
+  const { video } = film;
+  const time = Math.max(0, Math.min(framePosition / replay.fps, video.duration - 0.05));
+  video.playbackRate = Number(speedSelect.value);
+  if (playing && video.paused) video.play().catch(() => { /* jumps below still work */ });
+  if (!playing && !video.paused) video.pause();
+  const allowed = playing ? 0.2 * Math.max(1, video.playbackRate) : 0.02;
+  if (!video.seeking && Math.abs(video.currentTime - time) > allowed) video.currentTime = time;
 }
 
 // The direction of the path at (x, z). People look there, also when they stand.
@@ -298,6 +365,7 @@ function ovalHeading(id, x, z) {
 }
 
 function buildEnvironment(bounds) {
+  removeFilm();
   scene.remove(environment);
   environment.traverse((child) => { if (child.geometry) child.geometry.dispose(); });
   environment = new THREE.Group();
@@ -305,7 +373,9 @@ function buildEnvironment(bounds) {
   train = null;
   belts = replay.belts ? buildBelts() : [];
   ovals = replay.ovals ? buildOvals() : [];
+  film = replay.video ? buildFilm() : null;
   credit.hidden = !ovals.length;
+  $('credit-video').hidden = !film;
   cabinDoor = replay.door ? buildCabinDoor() : null;
   doorButton.hidden = !cabinDoor;                     // only scenes with a door need it
 
@@ -382,17 +452,21 @@ function setView(name, bounds = lastBounds) {
   const cx = (bounds.minX + bounds.maxX) / 2;
   const cz = (bounds.minZ + bounds.maxZ) / 2;
   const span = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ, 20);
+  // Ovals: just far enough away to see everything, also in a narrow window.
+  const far = Math.max(1.6 * (bounds.maxZ - bounds.minZ), 1.25 * (bounds.maxX - bounds.minX) / camera.aspect)
+    / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   controls.target.set(cx, 0, cz);
   if (name === 'door' && cabinDoor) {
     // Outside the cabin, close to the door, looking back into the aisle.
     controls.target.set(cabinDoor.x - 6, 1, cabinDoor.z - 5);
     camera.position.set(cabinDoor.x + 13, 14, cabinDoor.z + 14);
   } else if (name === 'top') {
-    camera.position.set(cx, span * 1.25, cz + 0.01);
+    if (ovals.length) controls.target.z -= far * 0.03;  // leave room for the panel at the top
+    camera.position.set(cx, ovals.length ? far + 6 : span * 1.25, controls.target.z + 0.01);
   } else if (ovals.length) {
     // From the front, so that left and right are the same as in the top view.
-    controls.target.set(cx, 0, cz - span * 0.06);      // leave room for the panel at the top
-    camera.position.set(cx, span * 0.95, cz + span * 0.6);
+    controls.target.z -= far * 0.05;
+    camera.position.set(cx, far * 0.9, cz + far * 0.55);
   } else {
     // Behind and above the back of the cabin, looking toward the exit.
     camera.position.set(cx - span * 0.35, span * 0.55, bounds.minZ - span * 0.35);
@@ -613,6 +687,11 @@ async function loadReplay(entry) {
     tracks = buildTracks(replay);
     timeline.max = tracks.frameCount - 1;
     let bounds = sceneBounds(replay, tracks);
+    if (replay.video) {
+      const [x0, z0] = toWorld(replay, ...replay.video.rect);
+      bounds.minX = Math.min(bounds.minX, x0);
+      bounds.minZ = Math.min(bounds.minZ, z0);
+    }
     if (replay.view) { // the replay says which area matters
       const [x, y, w, h] = replay.view;
       const [minX, minZ] = toWorld(replay, x, y);
@@ -688,6 +767,7 @@ function animate() {
     updateCabinDoor();
     updateBelts();
     updateOvals();
+    updateFilm();
     updatePeople(dt);
     const frame = Math.max(0, Math.floor(framePosition));
     const remaining = replay.frames[frame]?.length ?? 0;

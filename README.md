@@ -180,3 +180,7 @@ licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 Changes: positions smoothed over 0.3 s, cut to 100 s, changed from 25 to 20
 frames per second, and scaled for the viewer (`imitation/export_oval.py`). The
 second oval in each file is our network, not the experiment.
+
+The video `data/videos/oval-20.mp4` is from the same source and licence (run
+`single_file_gender_random_1_9`). Changes: only the left oval, straightened,
+brighter, 100 s, smaller, no sound (`imitation/oval_video.py`).

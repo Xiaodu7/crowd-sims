@@ -6,6 +6,7 @@ Left oval: the real people. Right oval: the network that learned from real peopl
 (policy_people.pt). Both start with the same people, the same places and the same
 speeds. After that the network walks alone and never sees the real people again.
 Only runs that were not used for training.
+When there is a video of the run (oval_video.py), it lies to the left of both ovals.
 """
 import sys
 from pathlib import Path
@@ -17,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from train_people import EDGE, load_policy, walk_network     # imports torch first
 from people_data import CURVE, FRAME, SMOOTH_S, STRAIGHT, load_runs, path_xy
+from oval_video import AREA
 from replay_export import write_web_replay
 
 # One run for every number of people, all from the same series. The runs with 4
@@ -75,7 +77,7 @@ def main():
               f"    {run['speed'][real].std(0).mean():7.2f}  {speed.std(0).mean():7.2f}")
 
         px, py = (np.concatenate([o[k] for o in ovals], axis=1).round(2) for k in ("px", "py"))
-        write_web_replay({
+        replay = {
             "version": 1, "scene": "oval", "agent_count": n,
             "width": SIZE, "height": SIZE, "fps": FPS, "complete": True,
             "checkpoint": "airplane_following/policy_people.pt",
@@ -84,7 +86,13 @@ def main():
             "ovals": [o["info"] for o in ovals],
             "frames": [[[i, float(px[f, i]), float(py[f, i]), 4] for i in range(2 * n)]
                        for f in range(len(px))],
-        }, HERE.parent)
+        }
+        video = f"videos/oval-{n}.mp4"
+        if (HERE.parent / "data" / video).exists():
+            w, h = (2 * a * PX_PER_M for a in AREA)
+            replay["video"] = {"file": video, "label": "Original video",
+                               "rect": [SIZE / 2 - 1.5 * APART * PX_PER_M - w / 2, (SIZE - h) / 2, w, h]}
+        write_web_replay(replay, HERE.parent)
 
 
 if __name__ == "__main__":

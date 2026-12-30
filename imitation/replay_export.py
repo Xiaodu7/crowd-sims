@@ -17,6 +17,27 @@ def capture_frame(agents):
     ]
 
 
+TRUE_SIZE = 10                   # px per metre: the characters are 18 px = 1.8 m tall
+
+
+def queue_picture(frames, px_per_m, counter_x, middle, size=600):
+    """Draw a queue in true size, with a counter next to the place where people stop.
+
+    Only the picture changes: every distance in metres stays the same.
+    """
+    scale = TRUE_SIZE / px_per_m
+
+    def place(x):
+        return size / 2 + (x - middle) * scale
+
+    frames = [[[i, round(place(x), 3), round(size / 2 + (y - size / 2) * scale, 3), r]
+               for i, x, y, r in frame] for frame in frames]
+    # 1.6 m wide, 0.6 m deep, 0.6 m away from the people
+    desk = [place(counter_x) - 0.8 * TRUE_SIZE, size / 2 - 1.2 * TRUE_SIZE,
+            1.6 * TRUE_SIZE, 0.6 * TRUE_SIZE]
+    return {"frames": frames, "counter": desk}
+
+
 def replay_key(entry):
     scene = entry["scene"]
     layout = (entry.get("layout") or DEFAULT_AIRPLANE_LAYOUT) if scene == "airplane" else ""

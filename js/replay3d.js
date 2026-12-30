@@ -108,6 +108,7 @@ const wallMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f1ea, roughness
 const cabinFloorMaterial = new THREE.MeshStandardMaterial({ color: 0x9aa3ae, roughness: 0.95 });
 const carpetMaterial = new THREE.MeshStandardMaterial({ color: 0x41557a, roughness: 1 });
 const seatMaterial = new THREE.MeshStandardMaterial({ color: 0x24324d, roughness: 0.7 });
+const counterMaterial = new THREE.MeshStandardMaterial({ color: 0x8a6a4a, roughness: 0.7 });
 const doorMaterial = new THREE.MeshStandardMaterial({ color: 0xc8553d, roughness: 0.5 });
 const seatFrameMaterial = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.5, metalness: 0.4 });
 
@@ -297,6 +298,27 @@ function updateOvals() {
   }
 }
 
+// Counter of a queue. replay.counter = [x, y, w, h]
+const COUNTER_HEIGHT = 3.5;                           // 1.05 m
+function buildCounter() {
+  const [x, y, w, h] = replay.counter;
+  const [x0, z0] = toWorld(replay, x, y);
+  const [x1, z1] = toWorld(replay, x + w, y + h);
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, COUNTER_HEIGHT, z1 - z0), counterMaterial);
+  desk.position.set((x0 + x1) / 2, COUNTER_HEIGHT / 2, (z0 + z1) / 2);
+  desk.castShadow = true;
+  desk.receiveShadow = true;
+  environment.add(desk);
+}
+
+// Is somebody who stands at x right in front of the counter?
+function atCounter(x) {
+  if (!replay.counter) return false;
+  const [left, , width] = replay.counter;
+  const [middle] = toWorld(replay, left + width / 2, 0);
+  return Math.abs(x - middle) < 0.5;
+}
+
 // The original video lies on the floor next to the ovals, seen from above and
 // at the same size. replay.video = { file, label, rect: [x, y, w, h] }
 function removeFilm() {
@@ -374,6 +396,7 @@ function buildEnvironment(bounds) {
   belts = replay.belts ? buildBelts() : [];
   ovals = replay.ovals ? buildOvals() : [];
   film = replay.video ? buildFilm() : null;
+  if (replay.counter) buildCounter();
   credit.hidden = !ovals.length;
   $('credit-video').hidden = !film;
   cabinDoor = replay.door ? buildCabinDoor() : null;
@@ -452,7 +475,7 @@ function setView(name, bounds = lastBounds) {
   const cx = (bounds.minX + bounds.maxX) / 2;
   const cz = (bounds.minZ + bounds.maxZ) / 2;
   const span = Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ, 20);
-  // Ovals: just far enough away to see everything, also in a narrow window.
+  // Ovals and queues: just far enough away to see everything, also in a narrow window.
   const far = Math.max(1.6 * (bounds.maxZ - bounds.minZ), 1.25 * (bounds.maxX - bounds.minX) / camera.aspect)
     / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   controls.target.set(cx, 0, cz);
@@ -467,6 +490,9 @@ function setView(name, bounds = lastBounds) {
     // From the front, so that left and right are the same as in the top view.
     controls.target.z -= far * 0.05;
     camera.position.set(cx, far * 0.9, cz + far * 0.55);
+  } else if (replay.counter) {
+    // From the side: the line walks to the right, the counter is behind it.
+    camera.position.set(cx - far * 0.25, far * 0.6, cz + far);
   } else {
     // Behind and above the back of the cabin, looking toward the exit.
     camera.position.set(cx - span * 0.35, span * 0.55, bounds.minZ - span * 0.35);
@@ -599,14 +625,15 @@ function updatePeople(dt) {
       const standingInSubway = !moving && replay.train;
       const standingInCabin = !moving &&
         ['airplane-following', 'airplane-luggage', 'airplane-learned-following', 'airplane-learned-people'].includes(replay.scene);
-      const standingInQueue = !moving && replay.scene === 'queue-following';
+      const standingInQueue = !moving && replay.scene.startsWith('queue-');
       const standingOnBelt = !moving && onBelt;
       if (ovals.length) {
         p.heading = ovalHeading(tracks.ids[a], position[0], position[1]);
       } else if (moving || standingOnBelt || standingInCabin || standingInQueue || standingInSubway) {
         let target = Math.atan2(vx, vz);          // face where they walk
         if (standingOnBelt) target = Math.PI / 2;  // face the end of the belt (+x)
-        if (standingInQueue) target = Math.PI / 2; // face the counter (+x)
+        // In a queue: look at the person ahead (+x). At the counter: look at the counter.
+        if (standingInQueue) target = atCounter(position[0]) ? Math.PI : Math.PI / 2;
         if (standingInSubway) {
           // Platform: roughly face the train. In the train: roughly face the doors.
           const turn = ((tracks.ids[a] * 0.618) % 1 - 0.5) * 1.2;
@@ -687,6 +714,12 @@ async function loadReplay(entry) {
     tracks = buildTracks(replay);
     timeline.max = tracks.frameCount - 1;
     let bounds = sceneBounds(replay, tracks);
+    if (replay.counter) {
+      const [x, y, w] = replay.counter;
+      const [x1, z0] = toWorld(replay, x + w, y);
+      bounds.maxX = Math.max(bounds.maxX, x1);
+      bounds.minZ = Math.min(bounds.minZ, z0);
+    }
     if (replay.video) {
       const [x0, z0] = toWorld(replay, ...replay.video.rect);
       bounds.minX = Math.min(bounds.minX, x0);

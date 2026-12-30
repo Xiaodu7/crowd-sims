@@ -7,7 +7,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.append(str(REPO / "imitation"))
 
-from replay_export import capture_frame, write_web_replay
+from replay_export import capture_frame, queue_picture, write_web_replay
 
 # Load py/queue.py by path: Python has its own module named "queue".
 spec = importlib.util.spec_from_file_location("queue_scene", REPO / "py" / "queue.py")
@@ -38,6 +38,7 @@ replay = {
     "fps": round(1 / queue_scene.TIMESTEP),   # 20 = real time
     "complete": sim.done(),
     "walls": [],
-    "frames": frames,
+    **queue_picture(frames, queue_scene.PX_PER_M, queue_scene.COUNTER_X,
+                    queue_scene.SCREEN_WIDTH / 2),
 }
 print("Saved", write_web_replay(replay, REPO), "frames:", len(frames))

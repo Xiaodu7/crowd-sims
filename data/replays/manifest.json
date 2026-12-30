@@ -142,6 +142,18 @@
       "frames": 1784
     },
     {
+      "scene": "queue-learned",
+      "count": 15,
+      "file": "queue-learned-15.json",
+      "frames": 1901
+    },
+    {
+      "scene": "queue-learned-people",
+      "count": 15,
+      "file": "queue-learned-people-15.json",
+      "frames": 1754
+    },
+    {
       "scene": "subway-crowd",
       "count": 88,
       "file": "subway-crowd-88.json",

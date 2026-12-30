@@ -14,6 +14,7 @@ const GROUPS = [
       { id: 'airplane-learned-luggage', name: 'Airplane with luggage (learned following)', page: 'pages/replay3d.html?scene=airplane-learned-following-luggage&count=102' },
       { id: 'airplane-learned-people-luggage', name: 'Airplane with luggage (learned from real people)', page: 'pages/replay3d.html?scene=airplane-learned-people-luggage&count=102' },
       { id: 'oval', name: 'Oval (real people and network)', page: 'pages/replay3d.html?scene=oval&count=20' },
+      { id: 'flag', name: 'One network with a flag', page: 'pages/flag.html' },
       { id: 'airplane-learned-old', name: 'Airplane (earlier version)', page: 'pages/replay3d.html?scene=airplane&layout=3x3&count=24' },
       { id: 'queue-learned', name: 'Queue (learned following)', page: 'pages/replay3d.html?scene=queue-learned&count=15' },
       { id: 'queue-learned-people', name: 'Queue (learned from real people)', page: 'pages/replay3d.html?scene=queue-learned-people&count=15' },

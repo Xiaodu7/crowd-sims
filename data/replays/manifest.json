@@ -70,10 +70,22 @@
       "frames": 3558
     },
     {
+      "scene": "airplane-learned-following-luggage",
+      "count": 102,
+      "file": "airplane-learned-following-luggage-102.json",
+      "frames": 8615
+    },
+    {
       "scene": "airplane-learned-people",
       "count": 102,
       "file": "airplane-learned-people-102.json",
       "frames": 3785
+    },
+    {
+      "scene": "airplane-learned-people-luggage",
+      "count": 102,
+      "file": "airplane-learned-people-luggage-102.json",
+      "frames": 9148
     },
     {
       "scene": "airplane-luggage",

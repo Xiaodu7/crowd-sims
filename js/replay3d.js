@@ -624,7 +624,7 @@ function updatePeople(dt) {
       const moving = Math.hypot(vx, vz) > (replay.train || replay.belts ? 0.08 : 0.02);
       const standingInSubway = !moving && replay.train;
       const standingInCabin = !moving &&
-        ['airplane-following', 'airplane-luggage', 'airplane-learned-following', 'airplane-learned-people'].includes(replay.scene);
+        /^airplane-(following|luggage|learned)/.test(replay.scene);
       const standingInQueue = !moving && replay.scene.startsWith('queue-');
       const standingOnBelt = !moving && onBelt;
       if (ovals.length) {
